@@ -10,7 +10,7 @@ A reconstruction of the *Jill of the Jungle* engine (Epic MegaGames, 1992) in **
    - Windows: `jill-of-the-jungle-X.Y.Z-windows-x64.zip` — SDL2 is built into the executable; requires the *Visual C++ Redistributable* 2015-2022 x64;
    - Linux: `jill-of-the-jungle-X.Y.Z-linux-x64.tar.gz` — requires SDL2 (`sudo apt install libsdl2-2.0-0`, or your distribution's equivalent).
 2. Copy the files from your own copy of the game into `data/`. File name case is ignored.
-3. Run `jill-recomp`. If several episodes are present, a menu asks which one to play.
+3. Run `jill-recomp`. If several episodes are present, the original selection screen asks which one to play. It is read from `JJFILE0.EXE`; without that file, a plain menu replaces it.
 
 Checksums are in `SHA256SUMS`. The PortMaster package is not published until it has been tried on a console.
 
@@ -32,6 +32,18 @@ Checksums are in `SHA256SUMS`. The PortMaster package is not published until it 
 **Start** opens the game menu during play: continue, save, restore, options, help, quit, and drop the bag when Jill carries one. In the main menu, it opens the options. In every other menu, it confirms. Full screen is not offered when the game was started with `--fullscreen`.
 
 On a gamepad, saved games are named with the D-pad: up and down change the letter, right adds one, left removes it.
+
+### Choosing your keys
+
+**Controls**, in the options, gives another key to each move, to the jump and to the throw: choose a line, then press the key. Escape cancels, and *Original keys* restores the keys of the table above. F1, F2, F10 and F11 cannot be chosen.
+
+These keys only count in play. The menus always use the arrow keys, Enter and Escape. A letter you choose no longer gives its usual command in play: if S moves Jill, save from the game menu (**F10**). The buttons of a gamepad cannot be changed.
+
+### Widescreen
+
+**Widescreen**, in the options, fills the window or the screen, whatever its shape, by showing more of the level on both sides: 16:10, 16:9, 21:9, 32:9... It is an addition: the original picture is 4:3. It follows the window when you resize it. A window narrower than 4:3 is filled by stretching the original picture.
+
+Demos replay identically at any width. When you play, shots go on to the edge of the picture. Up to 16:9, enemies wake up where they did in the original; on a wider screen, they wake up as soon as they are visible.
 
 ### Sound Blaster or PC speaker
 
@@ -59,13 +71,15 @@ Three executables are currently recognized by their SHA-256:
 | 2 — *Jill Goes Underground* | `JJFILE2.EXE` | `b3ad6b7affa79a6ad655ccad1971c202ea7f16d4ff42b7c3141338e411e15d10` |
 | 3 — *Jill Saves the Prince* | `JJFILE3.EXE` | `dcd514bde1d08068e314d6c7a821d364faba43db0ffabb909f7f2d1755bf6c28` |
 
+The selection screen comes from `JJFILE0.EXE` (`b6711c00cff1d9962725816af70f43307e45f5fe4258a304fe3066ffc45c6153`), which is optional. Its order catalog is not reproduced: *Ordering Info* opens the ordering page of the game instead.
+
 A single game logic serves all three episodes. What sets them apart (texts, menus, tables) is read from the executable you provide.
 
 ## Platform status
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 | builds, 11 tests passed locally, launched with the real video and audio drivers |
+| Windows x64 | builds, 12 tests passed locally, launched with the real video and audio drivers |
 | Linux x64 | builds and passes the tests that need no game files in CI; never played |
 | PortMaster AArch64 | binaries built and inspected, reproducible ZIP package; **never tried on a console** |
 

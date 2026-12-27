@@ -53,6 +53,16 @@ public:
     std::optional<bool> fullscreen() const override;
     void set_fullscreen(bool enabled) override;
 
+    bool widescreen() const override { return widescreen_; }
+    void set_widescreen(bool enabled) override;
+    int picture_width() const override;
+
+    void use_player_keys(bool enabled) override;
+    std::string key_name(Action action) const override;
+    void capture_key(Action action) override { capturing_ = action; }
+    bool capturing_key() override { return capturing_.has_value(); }
+    void reset_keys() override;
+
     AudioSettings audio() const override { return audio_settings_; }
     void set_audio(const AudioSettings& settings) override;
     void play_sound(std::span<const std::uint8_t> samples) override;
@@ -81,6 +91,11 @@ private:
         ~Library() { SDL_Quit(); }
     };
 
+    struct Typed {
+        int key = 0;
+        bool chosen = false; // by a key that means something else in play
+    };
+
     struct Button { // of the controller, seen as a direction key
         bool held = false;
         double repeat_at = 0;
@@ -92,6 +107,10 @@ private:
     void open_controller();
     void on_key(const SDL_KeyboardEvent& event);
     void on_text(const char* text);
+    void type(int key) { keys_.push_back({key, false}); }
+    void bind(SDL_Scancode code);
+    bool is_chosen(SDL_Scancode code) const;
+    std::optional<Action> action_of(SDL_Scancode code) const;
     void on_button(int button);
     void on_entry_button(int button);
     void update_directions();
@@ -110,10 +129,18 @@ private:
     std::vector<std::uint32_t> pixels_;
     Handle<SDL_GameController> controller_;
     bool fullscreen_ = false;
+    bool widescreen_ = false;
+    int image_width_ = 0; // of the last picture
     int presented_ = 0;
 
     std::uint64_t clock_start_ = 0;
-    std::deque<int> keys_;
+    std::deque<Typed> keys_;
+    std::array<SDL_Scancode, kActionCount> chosen_keys_{}; // SDL_SCANCODE_UNKNOWN for the original keys
+    bool player_keys_ = false;
+    bool chosen_text_ = false; // the text to come is that of a chosen key
+    bool ignore_text_ = false; // that key does something else than typing
+    std::optional<Action> capturing_;
+    SDL_Scancode captured_ = SDL_SCANCODE_UNKNOWN; // still held, maybe
     HeldKeys tapped_; // pressed since held_keys was last read
     std::array<Button, 4> directions_{}; // up, down, left, right
     bool text_entry_ = false;

@@ -94,6 +94,10 @@ std::string_view expected_executable_sha256(int episode) {
     return kExecutableHashes[static_cast<std::size_t>(episode - 1)];
 }
 
+std::string_view launcher_sha256() {
+    return "b6711c00cff1d9962725816af70f43307e45f5fe4258a304fe3066ffc45c6153";
+}
+
 DataReport inspect_data_directory(const std::filesystem::path& root) {
     DataReport report;
     report.root = root;

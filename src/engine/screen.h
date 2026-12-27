@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace jill {
 
@@ -33,12 +34,16 @@ struct Window {
     Viewport bottom;
 };
 
-// The two 320x200 VGA pages of the original, addressed as linear 8-bit pixels.
+// The two 320x200 VGA pages of the original, addressed as linear 8-bit pixels. They can be made wider.
 class Screen {
 public:
     static constexpr int kWidth = 320;
     static constexpr int kHeight = 200;
-    using Page = std::array<std::uint8_t, static_cast<std::size_t>(kWidth) * kHeight>;
+    static constexpr int kMaximumWidth = 1280; // a wide picture grows by whole cells
+    struct Page {
+        int width = kWidth;
+        std::vector<std::uint8_t> pixels = std::vector<std::uint8_t>(static_cast<std::size_t>(kWidth) * kHeight);
+    };
 
     explicit Screen(const ShapeFile& shapes);
 
@@ -46,6 +51,8 @@ public:
     const Page& drawn() const noexcept { return pages_[static_cast<std::size_t>(drawn_)]; }
     int draw_page() const noexcept { return drawn_; }
     bool paged() const noexcept { return paged_; }
+    int width() const noexcept { return pages_[0].width; }
+    void set_width(int width); // clears both pages
 
     void set_page_mode(bool paged);
     void flip();

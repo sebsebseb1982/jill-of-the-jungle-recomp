@@ -77,33 +77,37 @@ int main(int argc, char** argv) {
                 continue;
             }
             Board board = parse_board(read_file_bytes(path));
-            MonkeyHost host(static_cast<std::uint32_t>(status.number * 1000 + boards));
-            host.limit = kTicks;
-            const std::string prefix = episode.exe().text("_savepfx");
-            host.files[prefix + ".0"] = serialize_board(board);
-            host.files[prefix + "m.0"] = *episode.load(episode.exe().text("_mapboard"));
-            Configuration configuration;
-            configuration.slot_names[0] = "MONKEY";
-            host.files["jill" + std::to_string(status.number) + ".cfg"] = serialize_configuration(configuration);
-            host.type_at(80, 'R');
-            host.type_at(90, key::kEnter);
-            int played = 0;
-            try {
-                Game game(episode, host);
-                game.on_tick = [&](const Game& state) {
-                    ++played;
-                    most_objects = std::max(most_objects, state.object_count());
-                    visited.insert(state.board_name());
-                };
-                game.run();
-            } catch (const QuitRequested&) {
-            } catch (const std::exception& error) {
-                std::cerr << name << ", tick " << host.clock << ": " << error.what() << '\n';
-                ++failures;
-            }
-            if (played < 3000) {
-                std::cerr << name << ": only " << played << " ticks played\n";
-                ++failures;
+            for (const bool wide : {false, true}) {
+                MonkeyHost host(static_cast<std::uint32_t>(status.number * 1000 + boards));
+                host.wide = wide;
+                host.width = boards % 2 == 0 ? 432 : 1280;
+                host.limit = kTicks;
+                const std::string prefix = episode.exe().text("_savepfx");
+                host.files[prefix + ".0"] = serialize_board(board);
+                host.files[prefix + "m.0"] = *episode.load(episode.exe().text("_mapboard"));
+                Configuration configuration;
+                configuration.slot_names[0] = "MONKEY";
+                host.files["jill" + std::to_string(status.number) + ".cfg"] = serialize_configuration(configuration);
+                host.type_at(80, 'R');
+                host.type_at(90, key::kEnter);
+                int played = 0;
+                try {
+                    Game game(episode, host);
+                    game.on_tick = [&](const Game& state) {
+                        ++played;
+                        most_objects = std::max(most_objects, state.object_count());
+                        visited.insert(state.board_name());
+                    };
+                    game.run();
+                } catch (const QuitRequested&) {
+                } catch (const std::exception& error) {
+                    std::cerr << name << ", tick " << host.clock << ": " << error.what() << '\n';
+                    ++failures;
+                }
+                if (played < 3000) {
+                    std::cerr << name << ": only " << played << " ticks played\n";
+                    ++failures;
+                }
             }
             ++boards;
         }

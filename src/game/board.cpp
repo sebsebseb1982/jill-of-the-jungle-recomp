@@ -59,8 +59,10 @@ void Game::init_info() {
 
 void Game::init_board() {
     bd_.fill(kDirty);
-    gamevp_.ox = 0;
-    gamevp_.oy = 0;
+    for (Viewport* viewport : {&view_, &gamevp_}) {
+        viewport->ox = 0;
+        viewport->oy = 0;
+    }
 }
 
 int Game::block(int x, int y, int message) {
@@ -413,8 +415,12 @@ bool Game::crawl(int n, int dx, int dy) {
 
 bool Game::on_screen(int n) const {
     const Object& o = obj(n);
-    return o.x + o.xl >= gamevp_.ox && o.y + o.yl >= gamevp_.oy && gamevp_.ox + gamevp_.xl >= o.x &&
-           gamevp_.oy + gamevp_.yl >= o.y;
+    const Viewport& view = seen();
+    return o.x + o.xl >= view.ox && o.y + o.yl >= view.oy && view.ox + view.xl >= o.x && view.oy + view.yl >= o.y;
+}
+
+bool Game::is_shown(const Object& o) const {
+    return o.x + o.xl >= gamevp_.ox && o.x <= gamevp_.ox + gamevp_.xl && o.y + o.yl >= gamevp_.oy && o.y <= gamevp_.oy + gamevp_.yl;
 }
 
 void Game::seek_player(int n, Word& dx, Word& dy) const {
@@ -625,13 +631,18 @@ void Game::reenter(bool died) {
 // ---- Per-tick update and drawing ---------------------------------------------------------------
 
 void Game::update_background() {
+    // These blocks add objects or open floors. A recorded demo expects them to rest outside the original view.
+    const auto has_effects = [](int code) { return code == 0x15F || code == 0x160 || code == 0x21 || code == 0x81; };
+    const int view_left = view_.ox >> 4;
+    const int view_right = view_left + kViewColumns;
     const int left = gamevp_.ox >> 4;
     const int top = gamevp_.oy >> 4;
     const int right = std::min(left + scrnxs_, 0x7F);
     const int bottom = std::min(top + scrnys_, 0x3F);
     for (int x = left; x <= right; ++x) {
+        const bool only_shown = recorded_ && (x < view_left || x > view_right);
         for (int y = top; y <= bottom; ++y) {
-            if ((cell_flags(x, y) & 0x20) != 0 && block(x, y, kUpdate) != 0) {
+            if ((cell_flags(x, y) & 0x20) != 0 && ((only_shown && has_effects(cell_code(x, y))) || block(x, y, kUpdate) != 0)) {
                 mark_cell(x, y);
             }
         }
@@ -639,12 +650,14 @@ void Game::update_background() {
 }
 
 void Game::update_objects(bool active) {
+    // The original margin covers a 16:9 picture. A wider one also moves what it shows.
+    const int active_left = std::min(view_.ox - 0x60, seen().ox);
+    const int active_right = std::max(view_.ox + view_.xl + 0x60, seen().ox + seen().xl);
     numscrnobjs_ = 1;
     scrnobjs_[0] = 0;
     for (int i = 1; i < numobjs_ && numscrnobjs_ < kMaximumOnScreen; ++i) {
         Object& o = obj(i);
-        if (gamevp_.ox - 0x60 <= o.x + o.xl && o.x <= gamevp_.ox + gamevp_.xl + 0x60 && gamevp_.oy - 0x30 <= o.y + o.yl &&
-            o.y <= gamevp_.oy + gamevp_.yl + 0x30) {
+        if (active_left <= o.x + o.xl && o.x <= active_right && view_.oy - 0x30 <= o.y + o.yl && o.y <= view_.oy + view_.yl + 0x30) {
             scrnobjs_[static_cast<std::size_t>(numscrnobjs_++)] = i;
             o.flags &= static_cast<std::uint16_t>(~(screen_.draw_page() << 14));
         }
@@ -689,8 +702,7 @@ void Game::update_objects(bool active) {
             }
         }
     }
-    for (int slot = 0; slot < numscrnobjs_; ++slot) {
-        Object& o = obj(scrnobjs_[static_cast<std::size_t>(slot)]);
+    const auto follow_cells = [this](Object& o) {
         for (int row = o.y >> 4; row < (o.yl + o.y + 15) >> 4; ++row) {
             for (int column = o.x >> 4; column < (o.xl + o.x + 15) >> 4; ++column) {
                 if ((cell(column, row) & kDirty) != 0) {
@@ -698,14 +710,31 @@ void Game::update_objects(bool active) {
                 }
             }
         }
+    };
+    for (int slot = 0; slot < numscrnobjs_; ++slot) {
+        follow_cells(obj(scrnobjs_[static_cast<std::size_t>(slot)]));
+    }
+    for (int i = 1; margin_ != 0 && i < numobjs_; ++i) { // at rest in a demo, but shown
+        if (is_shown(obj(i))) {
+            follow_cells(obj(i));
+        }
     }
 }
 
 void Game::set_origin() {
-    gamevp_.ox = std::clamp((obj(0).x - scrnxs_ * 8) & ~7, 0, (0x80 - scrnxs_) * 16);
-    gamevp_.oy = std::clamp(obj(0).y + 16 - scrnys_ * 8, 0, (0x41 - scrnys_) * 16);
+    view_.ox = std::clamp((obj(0).x - kViewColumns * 8) & ~7, 0, (0x80 - kViewColumns) * 16);
+    view_.oy = std::clamp(obj(0).y + 16 - scrnys_ * 8, 0, (0x41 - scrnys_) * 16);
+    gamevp_.ox = picture_origin(view_.ox);
+    gamevp_.oy = view_.oy;
     oldscrollxd_ = 0;
     oldscrollyd_ = 0;
+    oldmovex_ = 0;
+    oldmovey_ = 0;
+}
+
+// A wide picture has the original view in its middle, except at both ends of the board.
+int Game::picture_origin(int view_x) const {
+    return std::clamp(view_x - margin_, 0, (0x80 - scrnxs_) * 16);
 }
 
 // Moves the picture of the hidden page and marks the uncovered cells for both pages.
@@ -779,15 +808,26 @@ void Game::refresh(bool paged) {
             draw_stats();
             statmodflg_ &= page_bit;
         }
-        const int dx = scrollxd_ + oldscrollxd_;
-        const int dy = scrollyd_ + oldscrollyd_;
-        if (dx != 0 || dy != 0) { // the hidden page is two frames old
-            gamevp_.ox -= oldscrollxd_;
-            gamevp_.oy -= oldscrollyd_;
-            scroll_paged(dx, dy);
+        if (scrollxd_ + oldscrollxd_ != 0 || scrollyd_ + oldscrollyd_ != 0) { // the condition of the original
+            view_.ox += scrollxd_;
+            view_.oy += scrollyd_;
         }
         oldscrollxd_ = scrollxd_;
         oldscrollyd_ = scrollyd_;
+        const int movex = picture_origin(view_.ox) - gamevp_.ox;
+        const int movey = view_.oy - gamevp_.oy;
+        const int dx = movex + oldmovex_;
+        const int dy = movey + oldmovey_;
+        if (dx != 0 || dy != 0) { // the hidden page is two frames old
+            gamevp_.ox -= oldmovex_;
+            gamevp_.oy -= oldmovey_;
+            scroll_paged(dx, dy);
+        } else {
+            gamevp_.ox += movex;
+            gamevp_.oy += movey;
+        }
+        oldmovex_ = movex;
+        oldmovey_ = movey;
         const int last_x = std::min((gamevp_.ox >> 4) + scrnxs_, 0x7F);
         const int last_y = std::min((gamevp_.oy >> 4) + scrnys_ - 1, 0x3F);
         const int left = std::max((gamevp_.ox >> 4) - 2, 0);
@@ -824,6 +864,16 @@ void Game::draw_board() {
 void Game::redraw_everything() {
     mark_all_cells();
     statmodflg_ |= kDirty;
+}
+
+// Draws the same moment again. Unlike draw_board, it does not let objects touch each other.
+void Game::redraw_picture() {
+    mark_all_cells();
+    for (int i = 0; i < numobjs_; ++i) {
+        Object& o = obj(i);
+        o.flags = static_cast<std::uint16_t>(is_shown(o) ? o.flags | kDirty : o.flags & ~kDirty);
+    }
+    refresh(false);
 }
 
 } // namespace jill

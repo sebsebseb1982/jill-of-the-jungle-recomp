@@ -3,6 +3,7 @@
 #include "core/data.h"
 #include "game/episode.h"
 #include "game/game.h"
+#include "game/launcher.h"
 #include "platform/sdl_host.h"
 
 #include <algorithm>
@@ -69,8 +70,8 @@ void print_data_report(const DataReport& report) {
 [[noreturn]] void show_test_picture(SdlHost& host) {
     Screen::Page page{};
     Palette palette{};
-    for (std::size_t i = 0; i < page.size(); ++i) {
-        page[i] = static_cast<std::uint8_t>(i % Screen::kWidth);
+    for (std::size_t i = 0; i < page.pixels.size(); ++i) {
+        page.pixels[i] = static_cast<std::uint8_t>(i % Screen::kWidth);
     }
     for (std::size_t i = 0; i < palette.size(); ++i) {
         palette[i] = static_cast<std::uint8_t>(i / 3 / 4);
@@ -94,7 +95,26 @@ void play_episodes(const DataReport& report, const ApplicationOptions& options, 
         return;
     }
     const int first = select_episode(report, 0).number;
-    while (const int chosen = play(first, true)) {
+    const auto launcher = Launcher::find(report.root);
+    const auto choose = [&] {
+        if (!launcher) {
+            return play(first, true);
+        }
+        host.set_title("Jill of the Jungle");
+        while (true) {
+            const int chosen = launcher->choose(host);
+            if (chosen == Launcher::kQuit) {
+                return 0;
+            }
+            if (chosen != Launcher::kOrderingInfo && report.episodes[static_cast<std::size_t>(chosen - 1)].ready()) {
+                return chosen;
+            }
+            // The original opened its catalog, for a missing episode too.
+            const Episode episode(report.root, first);
+            Game(episode, host).show_ordering_info();
+        }
+    };
+    while (const int chosen = choose()) {
         play(chosen, false);
     }
 }

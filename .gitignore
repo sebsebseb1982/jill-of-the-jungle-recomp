@@ -13,7 +13,8 @@ data/*
 
 # Copies décompilées/décompressées, projets Ghidra et documentation de travail : locaux
 /analysis/
-docs/
+docs/*
+!docs/RELEASING.md
 HANDOFF.md
 
 # Dépendances locales

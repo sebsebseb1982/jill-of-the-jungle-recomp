@@ -1,0 +1,139 @@
+name: Bug report
+description: Something does not work, or differs from the original game
+title: "[Bug] "
+labels: ["bug"]
+assignees: ["sebsebseb1982"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. The more precise the report, the easier it is to reproduce and fix.
+        This repository contains **no game files**: never attach the game's executables, levels, music or archives.
+
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: Output of `jill-recomp --version` (for example `0.1.0`), or the release tag you downloaded. For a build from source, give the commit hash.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: episode
+    attributes:
+      label: Episode
+      multiple: true
+      options:
+        - 1 — Jill of the Jungle
+        - 2 — Jill Goes Underground
+        - 3 — Jill Saves the Prince
+        - Not in an episode (the game does not start, episode menu)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug description
+      description: What happens, and what you expected instead (or what the original game does).
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Where in the game (level, menu, demo), Jill's current form if she is transformed, and what to do to trigger the bug.
+      placeholder: |
+        1. Start a new game in episode 1
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: data-details
+    attributes:
+      label: Game data check
+      description: Output of `jill-data --check-data` followed by your game folder. It tells whether your executables are recognized.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: data-source
+    attributes:
+      label: Game data source
+      description: Optional. Where your copy of the game comes from (original disks, CD, digital store, shareware episode...).
+    validations:
+      required: false
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - PortMaster (handheld)
+        - Other (please explain below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: audio
+    attributes:
+      label: Sound settings
+      description: For a bug about music or sounds, the devices chosen with F2.
+      multiple: true
+      options:
+        - Music on Sound Blaster
+        - Music on PC speaker
+        - Sounds on Sound Blaster
+        - Sounds on PC speaker
+    validations:
+      required: false
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment details
+      description: OS version, graphics card, controller used, device and firmware for a handheld, and any command-line options.
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Optional. Drag and drop an image into this field.
+    validations:
+      required: false
+
+  - type: textarea
+    id: video
+    attributes:
+      label: Video
+      description: Optional. Drag and drop a short video (GitHub accepts `.mp4` and `.mov` up to 10 MB), or paste a link.
+    validations:
+      required: false
+
+  - type: textarea
+    id: savegame
+    attributes:
+      label: Saved game
+      description: |
+        Optional, but very useful when the bug happens in a level. For episode N and slot S, zip both `jnNsave.S` and `jnNsavem.S`, then drag the `.zip` into this field, because GitHub refuses files without a known extension. Say what to do after restoring it.
+        They are in `%APPDATA%\jill-recomp` on Windows, `~/.local/share/jill-recomp` on Linux and `ports/jill-of-the-jungle/conf` with PortMaster, or in the directory given with `--saves`.
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs
+      description: Optional. Console output or error messages; with PortMaster, the contents of `ports/jill-of-the-jungle/log.txt`.
+      render: text
+    validations:
+      required: false

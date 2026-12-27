@@ -1,4 +1,9 @@
-Placez ici les fichiers de votre copie originale de Jill of the Jungle.
-Les données du jeu ne sont pas incluses dans le code source et ne doivent
-pas être commitées. Les exécutables DOS sont analysés statiquement, jamais
-lancés par les outils de reconstruction.
+Put the files of your own original copy of Jill of the Jungle in this folder.
+The game data is not included and must never be committed or redistributed.
+
+For each episode N (1, 2 or 3), you need JJFILEN.EXE, JILLN.SHA, JILLN.VCL,
+JILLN.CFG, the levels (*.JNN), the songs (*.DDT), the demos (*.MAC, *.DEM) and
+the shared JILL.DMA. One complete episode is enough. File name case is ignored.
+
+Then run jill-recomp. To check the files: jill-data --check-data data
+The DOS executables are only read as data, never run.

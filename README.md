@@ -6,8 +6,13 @@ A reconstruction of the *Jill of the Jungle* engine (Epic MegaGames, 1992) in **
 
 ## Playing
 
-1. Copy the files from your own copy of the game into `data/`. File name case is ignored.
-2. Run `jill-recomp`. If several episodes are present, a menu asks which one to play.
+1. Download the latest version from the [Releases](https://github.com/sebsebseb1982/jill-of-the-jungle-recomp/releases) page, or [build it from source](#building):
+   - Windows: `jill-of-the-jungle-X.Y.Z-windows-x64.zip` — SDL2 is built into the executable; requires the *Visual C++ Redistributable* 2015-2022 x64;
+   - Linux: `jill-of-the-jungle-X.Y.Z-linux-x64.tar.gz` — requires SDL2 (`sudo apt install libsdl2-2.0-0`, or your distribution's equivalent).
+2. Copy the files from your own copy of the game into `data/`. File name case is ignored.
+3. Run `jill-recomp`. If several episodes are present, a menu asks which one to play.
+
+Checksums are in `SHA256SUMS`. The PortMaster package is not published until it has been tried on a console.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -122,6 +127,14 @@ Analysis output contains decompiled code and is not published in this repository
 - `src/audio`: CMF player, OPL emulation, digitized sounds and PC speaker;
 - `src/platform`: SDL2 window, keyboard, gamepad and audio — the only place that knows about SDL;
 - `tools/analysis`: static analysis tools; `tools/portmaster`: AArch64 build and package.
+
+## Versioning
+
+Versions are calculated automatically from [Conventional Commits](https://www.conventionalcommits.org): `fix:` increments the patch version; `feat:` and breaking changes increment the minor version. Every release is built and tested on Windows and Linux. See [docs/RELEASING.md](docs/RELEASING.md) for details.
+
+## Contributing and support
+
+Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. To report a bug or suggest an improvement, [open an issue](https://github.com/sebsebseb1982/jill-of-the-jungle-recomp/issues/new/choose). To support the project financially, see [SPONSORING.md](SPONSORING.md).
 
 ## License and rights
 

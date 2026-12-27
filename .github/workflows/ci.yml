@@ -1,50 +1,107 @@
 name: CI
 
+# Tests the project and builds every deliverable. No original game data is
+# available here: the tests that need it skip themselves.
+# release.yml calls this workflow with the version to publish.
+
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version of the deliverables, without the leading "v"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  INPUT_VERSION: ${{ inputs.version }}
 
 jobs:
-  windows:
-    runs-on: windows-2022
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-2022
+            # SDL2 is compiled from the pinned sources and linked statically.
+            cmake_args: -G "Visual Studio 17 2022" -A x64 -DCMAKE_DISABLE_FIND_PACKAGE_SDL2=TRUE
+            bin: build/Release
+            exe: .exe
+          - name: linux-x64
+            os: ubuntu-22.04
+            cmake_args: -G Ninja -DJILL_FETCH_SDL=OFF
+            bin: build
+            exe: ""
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Set version
+        run: echo "VERSION=${INPUT_VERSION:-dev-${GITHUB_SHA::7}}" >> "$GITHUB_ENV"
+      - name: Install SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y cmake ninja-build g++ libsdl2-dev
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DJILL_FETCH_SDL=ON
+        run: cmake -S . -B build ${{ matrix.cmake_args }} -DCMAKE_BUILD_TYPE=Release -DJILL_VERSION="$VERSION"
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-
-  linux:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ libsdl2-dev python3
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJILL_FETCH_SDL=OFF
-      - name: Build
-        run: cmake --build build --parallel 4
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-
-  # Builds and checks the WIP package without publishing it: it has not been tested on a console.
-  portmaster:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake
-          python3 -m pip install -r tools/requirements-portmaster.txt
-      - name: Cross-build
-        run: python3 tools/portmaster/build.py
       - name: Package
-        run: python3 tools/portmaster/package.py --allow-wip
+        env:
+          BIN: ${{ matrix.bin }}
+          EXE: ${{ matrix.exe }}
+        run: |
+          pkg="jill-of-the-jungle-${VERSION}-${{ matrix.name }}"
+          mkdir -p "dist/$pkg/data" "dist/$pkg/licenses"
+          cp "$BIN/jill-recomp$EXE" "$BIN/jill-data$EXE" "dist/$pkg/"
+          cp README.md LICENSE THIRD_PARTY_NOTICES.md "dist/$pkg/"
+          cp licenses/SDL2.txt licenses/NUKED-OPL3-LICENSE.txt "dist/$pkg/licenses/"
+          cp data/PUT_GAME_DATA_HERE.txt "dist/$pkg/data/"
+          "dist/$pkg/jill-recomp$EXE" --version | grep -F "$VERSION"
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a -tzip "$pkg.zip" "$pkg" > /dev/null
+          else
+            tar czf "$pkg.tar.gz" "$pkg"
+          fi
+          rm -rf "$pkg"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: package-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Builds and checks the WIP package without uploading it: it must not be
+  # distributed before it has been tried on a console.
+  portmaster-aarch64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Set version
+        run: echo "VERSION=${INPUT_VERSION:-dev-${GITHUB_SHA::7}}" >> "$GITHUB_ENV"
+      - run: python -m pip install -r tools/requirements-portmaster.txt
+      - name: Cross-build
+        run: python tools/portmaster/build.py --version "$VERSION"
+      - name: Package
+        run: python tools/portmaster/package.py --allow-wip
       - name: Test
-        run: python3 tests/test_portmaster.py
+        run: python tests/test_portmaster.py

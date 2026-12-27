@@ -47,8 +47,11 @@ void Game::page_flip() {
     present();
 }
 
-void Game::fade(bool in) {
+bool Game::fade(bool in, bool can_skip) {
     for (int step = 0; step < 32; ++step) {
+        if (can_skip && any_input()) {
+            return false;
+        }
         const int level = in ? step * 2 : 63 - step * 2;
         for (std::size_t i = 0; i < palette_.size(); ++i) {
             shown_palette_[i] = static_cast<std::uint8_t>((palette_[i] * level) >> 6);
@@ -56,6 +59,7 @@ void Game::fade(bool in) {
         present();
         host_.wait_retrace();
     }
+    return true;
 }
 
 void Game::fade_in() {
@@ -70,7 +74,8 @@ void Game::fade_out() {
 
 // ---- Controls ----------------------------------------------------------------------------------
 
-void Game::check_control(bool held) {
+void Game::check_control(bool held, bool opens_menu) {
+    host_.use_player_keys(held || paused_);
     if (macro_playing_) {
         read_macro();
         return;
@@ -83,6 +88,9 @@ void Game::check_control(bool held) {
         const bool arrow = key_ == key::kUp || key_ == key::kDown || key_ == key::kLeft || key_ == key::kRight;
         if (arrow && held) {
             continue;
+        }
+        if (key_ == key::kMenu && !opens_menu) {
+            key_ = key::kEnter;
         }
         if (arrow) {
             dx1_ = (key_ == key::kRight) - (key_ == key::kLeft);
@@ -110,12 +118,28 @@ void Game::check_control(bool held) {
     }
 }
 
-void Game::check_control_tick(bool held) {
+bool Game::any_input() {
+    check_control(false);
+    return key_ != 0 || fire1_ != 0 || fire2_ != 0;
+}
+
+void Game::discard_input() {
+    while (host_.key_pressed()) {
+        host_.read_key();
+    }
+    host_.held_keys();
+    key_ = 0;
+    fire1off_ = 1;
+    fire2off_ = 1;
+}
+
+void Game::check_control_tick(bool held, bool opens_menu) {
+    host_.use_player_keys(held || paused_);
     while (host_.ticks() == control_clock_) {
         wait_tick();
     }
     control_clock_ = host_.ticks();
-    check_control(held);
+    check_control(held, opens_menu);
 }
 
 void Game::stop_macro() {
@@ -348,8 +372,23 @@ void Game::draw_commands() {
     screen_.print(cmdvp_, 0, 0x21, 1, "____________");
     screen_.print(cmdvp_, 5, 2, 2, episode_.exe().text("_v_movename"));
     screen_.font_color(cmdvp_, 5, 8);
-    screen_.shape(cmdvp_, 0x600, 2, 9);
-    screen_.shape(cmdvp_, 0x601, 2, 0x12);
+    const auto show_key = [this](Action action, int shape, int y) { // a picture of the original key, or a name
+        constexpr std::size_t kRoom = 5;
+        const std::string name = host_.key_name(action);
+        if (name.empty()) {
+            screen_.shape(cmdvp_, shape, 2, y);
+            return;
+        }
+        std::string_view shown = name;
+        for (const std::string_view side : {"LEFT ", "RIGHT ", "KEYPAD "}) { // "CTRL" says more than "LEFT"
+            if (shown.starts_with(side)) {
+                shown.remove_prefix(side.size());
+            }
+        }
+        screen_.print(cmdvp_, 2, y + 1, 2, shown.substr(0, kRoom));
+    };
+    show_key(Action::kJump, 0x600, 9);
+    show_key(Action::kThrow, 0x601, 0x12);
     screen_.shape(cmdvp_, 0x609, 2, 0x1B);
     screen_.font_color(cmdvp_, 7, 8);
     screen_.print(cmdvp_, 0x1E, 0x1C, 2, "Help");
@@ -395,7 +434,7 @@ void Game::draw_stats() {
     draw_keys();
     screen_.clear(botvp_);
     screen_.font_color(botvp_, botcol_, 0);
-    screen_.print(botvp_, 160 - static_cast<int>(botmsg_.size()) * 3, 2, 2, botmsg_);
+    screen_.print(botvp_, botvp_.xl / 2 - static_cast<int>(botmsg_.size()) * 3, 2, 2, botmsg_);
 }
 
 // ---- Changing level ----------------------------------------------------------------------------
@@ -454,6 +493,11 @@ void Game::play(bool demo) {
     level_song();
     gameover_ = 0;
     while (true) {
+        if (resized()) {
+            change_width(true);
+            screen_.set_page_mode(true);
+            redraw_everything();
+        }
         if (!newlevel_.empty()) {
             if (newlevel_[0] == '*' || newlevel_[0] == '#' || newlevel_[0] == '&') {
                 start_song(newlevel_);
@@ -464,8 +508,16 @@ void Game::play(bool demo) {
         }
         const std::uint32_t start = host_.ticks();
         ++gamecount_;
-        check_control(true);
+        recorded_ = demo || macro_playing_;
+        check_control(true, true);
         key_ = to_upper(key_);
+        if (key_ == key::kMenu) {
+            screen_.set_page_mode(false);
+            key_ = pause_menu(); // then handled below as if it had been typed
+            screen_.set_page_mode(true);
+            redraw_everything();
+            dx1_ = dy1_ = fire1_ = fire2_ = 0; // these answered the menu
+        }
         if (key_ != 0) {
             repeats = key_ == last_key ? repeats + 1 : 1;
             last_key = key_;
@@ -488,9 +540,11 @@ void Game::play(bool demo) {
             turtle_ = !turtle_;
             statmodflg_ |= kDirty;
         } else if (key_ == 'P') {
+            paused_ = true; // the key that ends the pause may be one that moves Jill
             do {
                 check_control_tick(false);
             } while (key_ == 0 && fire1_ == 0 && fire2_ == 0 && dx1_ == 0 && dy1_ == 0);
+            paused_ = false;
         }
         if (demo && count_objects(kMapDemo) == 0) {
             add_object(kMapDemo, obj(0).x, obj(0).y);
@@ -523,7 +577,7 @@ void Game::play(bool demo) {
             break;
         case key::kF2:
             screen_.set_page_mode(false);
-            audio_menu();
+            options_menu(true);
             screen_.set_page_mode(true);
             redraw_everything();
             key_ = 0;

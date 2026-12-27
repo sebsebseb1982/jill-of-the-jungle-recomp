@@ -18,6 +18,13 @@ int font_step(int font) {
 
 Screen::Screen(const ShapeFile& shapes) : shapes_(shapes) {}
 
+void Screen::set_width(int width) {
+    for (Page& page : pages_) {
+        page.width = width;
+        page.pixels.assign(static_cast<std::size_t>(width) * kHeight, 0);
+    }
+}
+
 void Screen::set_page_mode(bool paged) {
     paged_ = paged;
     if (paged) {
@@ -50,12 +57,12 @@ void Screen::shape(const Viewport& viewport, int number, int x, int y) {
     y -= viewport.oy;
     const int left = std::max({x, 0, -viewport.x});
     const int top = std::max({y, 0, -viewport.y});
-    const int right = std::min({x + shape.width, viewport.xl, kWidth - viewport.x});
+    const int right = std::min({x + shape.width, viewport.xl, width() - viewport.x});
     const int bottom = std::min({y + shape.height, viewport.yl, kHeight - viewport.y});
     Page& page = target();
     for (int row = top; row < bottom; ++row) {
         const std::uint8_t* source = shape.pixels.data() + (row - y) * shape.width + (left - x);
-        std::uint8_t* output = page.data() + (viewport.y + row) * kWidth + viewport.x + left;
+        std::uint8_t* output = page.pixels.data() + (viewport.y + row) * page.width + viewport.x + left;
         for (int column = left; column < right; ++column, ++source, ++output) {
             if (opaque) {
                 *output = *source;
@@ -72,11 +79,12 @@ void Screen::shape(const Viewport& viewport, int number, int x, int y) {
 }
 
 void Screen::clear(const Viewport& viewport) {
-    const int right = std::min(viewport.x + (viewport.xl & ~7), kWidth);
+    const int right = std::min(viewport.x + (viewport.xl & ~7), width());
     const int bottom = std::min(viewport.y + viewport.yl, kHeight);
+    Page& page = target();
     for (int y = std::max(viewport.y, 0); y < bottom; ++y) {
         for (int x = std::max(viewport.x, 0); x < right; ++x) {
-            target()[static_cast<std::size_t>(y * kWidth + x)] = static_cast<std::uint8_t>(viewport.back);
+            page.pixels[static_cast<std::size_t>(y * page.width + x)] = static_cast<std::uint8_t>(viewport.back);
         }
     }
 }
@@ -92,7 +100,7 @@ void Screen::scroll(const Viewport& viewport, int dx, int dy) {
         return;
     }
     Page& page = target();
-    const auto row_at = [&](int y) { return page.data() + (viewport.y + y) * kWidth + viewport.x; };
+    const auto row_at = [&](int y) { return page.pixels.data() + (viewport.y + y) * page.width + viewport.x; };
     for (int i = 0; i < bottom - top; ++i) {
         const int y = dy > 0 ? bottom - 1 - i : top + i;
         std::uint8_t* source = row_at(y) + left;

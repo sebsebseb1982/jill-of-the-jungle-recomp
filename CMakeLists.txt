@@ -42,6 +42,7 @@ add_library(jill_game STATIC
     src/engine/screen.cpp
     src/game/board.cpp
     src/game/episode.cpp
+    src/game/launcher.cpp
     src/game/menus.cpp
     src/game/objects.cpp
     src/game/play.cpp
@@ -179,7 +180,11 @@ if(JILL_BUILD_TESTS)
 
     if(TARGET jill-recomp)
         add_test(NAME sdl-smoke COMMAND jill-recomp --smoke-test --frames 2)
-        set_tests_properties(sdl-smoke PROPERTIES
+        add_executable(jill-sdl-host-tests tests/sdl_host_tests.cpp src/platform/sdl_host.cpp)
+        target_link_libraries(jill-sdl-host-tests PRIVATE jill_audio jill_game ${JILL_SDL2_TARGET})
+        jill_enable_warnings(jill-sdl-host-tests)
+        add_test(NAME sdl-host COMMAND jill-sdl-host-tests)
+        set_tests_properties(sdl-smoke sdl-host PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()

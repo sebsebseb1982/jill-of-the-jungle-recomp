@@ -20,23 +20,23 @@ bool Game::state_has(int state, int flag) {
 void Game::calc_scroll(int look) {
     const Object& player = obj(0);
     const int step = player.xl == 4 ? 4 : 8;
-    if (player.x < gamevp_.ox + 0x58) {
-        if (gamevp_.ox > 7) {
+    if (player.x < view_.ox + 0x58) {
+        if (view_.ox > 7) {
             scrollxd_ = -step;
         }
-    } else if (gamevp_.ox + scrnxs_ * 16 - 0x68 < player.x && gamevp_.ox < (0x7F - scrnxs_) * 16) {
+    } else if (view_.ox + kViewColumns * 16 - 0x68 < player.x && view_.ox < (0x7F - kViewColumns) * 16) {
         scrollxd_ = step;
     }
     const int limit = (0x41 - scrnys_) * 16;
     const int lowest = std::clamp(player.y - scrnys_ * 16 + 0x60, 0, limit);
     const int highest = std::clamp(player.y - 0x20, 0, limit);
-    const int wanted = gamevp_.oy + look;
+    const int wanted = view_.oy + look;
     if (wanted >= lowest && wanted <= highest) {
         scrollyd_ = look;
-    } else if (highest < gamevp_.oy) {
-        scrollyd_ = highest - gamevp_.oy;
-    } else if (gamevp_.oy < lowest) {
-        scrollyd_ = lowest - gamevp_.oy;
+    } else if (highest < view_.oy) {
+        scrollyd_ = highest - view_.oy;
+    } else if (view_.oy < lowest) {
+        scrollyd_ = lowest - view_.oy;
     }
 }
 

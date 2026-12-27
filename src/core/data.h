@@ -42,6 +42,7 @@ struct DataReport {
 };
 
 std::string_view expected_executable_sha256(int episode);
+std::string_view launcher_sha256(); // JJFILE0.EXE, which is optional
 DataReport inspect_data_directory(const std::filesystem::path& root);
 std::string ascii_lower(std::string_view text);
 

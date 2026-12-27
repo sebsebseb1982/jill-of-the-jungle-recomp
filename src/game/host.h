@@ -34,11 +34,16 @@ inline constexpr int kPageUp = 0xC9;
 inline constexpr int kPageDown = 0xD1;
 inline constexpr int kF1 = 0xBB;
 inline constexpr int kF2 = 0xBC;
+inline constexpr int kMenu = 0xC4; // F10, or Start on a controller: opens a menu, or confirms inside one
 inline constexpr int kBackspace = 8;
 inline constexpr int kEnter = 13;
 inline constexpr int kEscape = 27;
 inline constexpr int kSpace = 32;
 } // namespace key
+
+// What the player can give another key to. The game menus always keep the original keys.
+enum class Action { kLeft, kRight, kUp, kDown, kJump, kThrow };
+inline constexpr std::size_t kActionCount = 6;
 
 // Thrown by a host to unwind the game when the user closes the application.
 struct QuitRequested {};
@@ -57,7 +62,19 @@ public:
     virtual bool key_pressed() = 0;
     virtual int read_key() = 0; // only after key_pressed()
     virtual HeldKeys held_keys() = 0;
-    virtual void set_text_entry(bool) {}
+    virtual void set_text_entry(bool /*enabled*/, std::size_t /*maximum*/) {} // maximum: letters accepted
+
+    virtual std::optional<bool> fullscreen() const { return std::nullopt; } // nothing when there is no choice
+    virtual void set_fullscreen(bool) {}
+    virtual bool widescreen() const { return false; } // fill the window, whatever its shape
+    virtual void set_widescreen(bool) {}              // also remembers it
+    virtual int picture_width() const { return Screen::kWidth; } // to draw; changes with the window
+
+    virtual void use_player_keys(bool /*enabled*/) {} // the keys below, in play; the original ones in menus
+    virtual std::string key_name(Action) const { return {}; } // in capitals, or nothing for the original keys
+    virtual void capture_key(Action) {} // gives the action the next key pressed; Escape cancels
+    virtual bool capturing_key() { return false; }
+    virtual void reset_keys() {}
 
     virtual AudioSettings audio() const = 0;
     virtual void set_audio(const AudioSettings& settings) = 0; // also remembers them

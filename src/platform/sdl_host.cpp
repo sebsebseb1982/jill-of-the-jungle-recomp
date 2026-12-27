@@ -3,6 +3,8 @@
 #include "core/binary_reader.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -23,6 +25,37 @@ constexpr const char* kSettingsFile = "settings.txt";
 
 enum Direction : std::size_t { kDirectionUp, kDirectionDown, kDirectionLeft, kDirectionRight };
 constexpr std::array<int, 4> kDirectionKeys = {key::kUp, key::kDown, key::kLeft, key::kRight};
+
+// In the order of Action, with their names in the settings file.
+constexpr std::array<std::array<SDL_Scancode, 4>, kActionCount> kOriginalKeys = {{
+    {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_4},
+    {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_6},
+    {SDL_SCANCODE_UP, SDL_SCANCODE_KP_8},
+    {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2},
+    {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT},
+    {SDL_SCANCODE_LALT, SDL_SCANCODE_RALT, SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL},
+}};
+constexpr std::array<const char*, kActionCount> kKeySettings = {"key_left", "key_right", "key_up", "key_down", "key_jump", "key_throw"};
+
+void press(HeldKeys& keys, Action action) {
+    switch (action) {
+    case Action::kLeft: keys.left = true; break;
+    case Action::kRight: keys.right = true; break;
+    case Action::kUp: keys.up = true; break;
+    case Action::kDown: keys.down = true; break;
+    case Action::kJump: keys.shift = true; break;
+    case Action::kThrow: keys.alt = true; break;
+    }
+}
+
+// A wide window has the shape of the screen, and the original one that of the monitors of its time.
+int window_width(int height, bool wide, int display) {
+    SDL_DisplayMode mode{};
+    if (!wide || SDL_GetDesktopDisplayMode(display, &mode) != 0 || mode.w <= 0 || mode.h <= 0) {
+        return height * 4 / 3;
+    }
+    return height * mode.w / mode.h;
+}
 
 std::runtime_error sdl_error(const std::string& what) { return std::runtime_error(what + ": " + SDL_GetError()); }
 
@@ -60,6 +93,7 @@ int extended_key(SDL_Keycode code) {
     case SDLK_PAGEDOWN: return key::kPageDown;
     case SDLK_F1: return key::kF1;
     case SDLK_F2: return key::kF2;
+    case SDLK_F10: return key::kMenu;
     case SDLK_BACKSPACE: return key::kBackspace;
     case SDLK_RETURN:
     case SDLK_KP_ENTER: return key::kEnter;
@@ -106,10 +140,11 @@ SdlHost::SdlHost(const HostOptions& options) : options_(options), fullscreen_(op
             SDL_free(path);
         }
     }
+    load_settings();
     Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     flags |= options.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0;
     flags |= options.hidden ? SDL_WINDOW_HIDDEN : 0;
-    window_.reset(SDL_CreateWindow("Jill of the Jungle", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720, flags));
+    window_.reset(SDL_CreateWindow("Jill of the Jungle", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, window_width(720, widescreen_, 0), 720, flags));
     if (!window_) {
         throw sdl_error("SDL_CreateWindow");
     }
@@ -122,16 +157,10 @@ SdlHost::SdlHost(const HostOptions& options) : options_(options), fullscreen_(op
     if (!renderer_) {
         throw sdl_error("SDL_CreateRenderer");
     }
-    image_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, Screen::kWidth, Screen::kHeight));
-    if (!image_) {
-        throw sdl_error("SDL_CreateTexture");
-    }
-    pixels_.resize(static_cast<std::size_t>(Screen::kWidth) * Screen::kHeight);
     SDL_ShowCursor(fullscreen_ ? SDL_DISABLE : SDL_ENABLE);
     open_controller();
     SDL_StartTextInput();
 
-    load_settings();
     mixer_->set_devices(audio_settings_);
     SDL_AudioSpec wanted{};
     wanted.freq = kAudioRate;
@@ -169,23 +198,32 @@ void SdlHost::present(const Screen::Page& page, const Palette& palette) {
         }
         colors[i] = color;
     }
-    std::transform(page.begin(), page.end(), pixels_.begin(), [&](std::uint8_t pixel) { return colors[pixel]; });
-    SDL_UpdateTexture(image_.get(), nullptr, pixels_.data(), Screen::kWidth * 4);
+    if (page.width != image_width_) {
+        image_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, page.width, Screen::kHeight));
+        if (!image_) {
+            throw sdl_error("SDL_CreateTexture");
+        }
+        image_width_ = page.width;
+        enlarged_scale_ = 0;
+    }
+    pixels_.resize(page.pixels.size());
+    std::transform(page.pixels.begin(), page.pixels.end(), pixels_.begin(), [&](std::uint8_t pixel) { return colors[pixel]; });
+    SDL_UpdateTexture(image_.get(), nullptr, pixels_.data(), page.width * 4);
     redraw();
     if (++presented_ == options_.frames) {
         throw QuitRequested{};
     }
 }
 
-// The 320x200 picture filled a 4:3 screen. It is first enlarged by a whole factor, then stretched
+// The 320x200 picture filled a 4:3 screen; a wide one fills the window. It is first enlarged by a whole factor, then stretched
 // smoothly, so that pixels keep their edges without looking uneven.
 void SdlHost::redraw() {
     int width = 0;
     int height = 0;
     SDL_GetRendererOutputSize(renderer_.get(), &width, &height);
     SDL_Rect area{};
-    area.w = std::min(width, height * 4 / 3);
-    area.h = area.w * 3 / 4;
+    area.w = widescreen_ ? width : std::min(width, height * 4 / 3);
+    area.h = widescreen_ ? height : area.w * 3 / 4;
     area.x = (width - area.w) / 2;
     area.y = (height - area.h) / 2;
 
@@ -193,7 +231,7 @@ void SdlHost::redraw() {
     if (scale != enlarged_scale_) {
         enlarged_scale_ = scale;
         enlarged_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
-                                          Screen::kWidth * scale, Screen::kHeight * scale));
+                                          image_width_ * scale, Screen::kHeight * scale));
         if (enlarged_) {
             SDL_SetTextureScaleMode(enlarged_.get(), SDL_ScaleModeLinear);
         }
@@ -208,6 +246,53 @@ void SdlHost::redraw() {
     SDL_RenderClear(renderer_.get());
     SDL_RenderCopy(renderer_.get(), source, nullptr, &area);
     SDL_RenderPresent(renderer_.get());
+}
+
+// Started with --fullscreen, as on a handheld, the game stays so and does not offer the choice.
+std::optional<bool> SdlHost::fullscreen() const { return options_.fullscreen ? std::nullopt : std::optional(fullscreen_); }
+
+void SdlHost::set_fullscreen(bool enabled) {
+    fullscreen_ = enabled;
+    SDL_SetWindowFullscreen(window_.get(), enabled ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_ShowCursor(enabled ? SDL_DISABLE : SDL_ENABLE);
+}
+
+// Pixels were 1.2 times as high as wide. The width goes by whole cells, and redraw stretches the picture
+// for the rest: a few percent, or more in a window narrower than 4:3, where nothing can be cut.
+int SdlHost::picture_width() const {
+    constexpr int kCell = 16;
+    int width = 0;
+    int height = 0;
+    if (!widescreen_ || SDL_GetRendererOutputSize(renderer_.get(), &width, &height) != 0 || width <= 0 || height <= 0) {
+        return widescreen_ && image_width_ != 0 ? image_width_ : Screen::kWidth; // minimized, maybe
+    }
+    const double wanted = Screen::kHeight * 1.2 * width / height;
+    const int cells = static_cast<int>(std::lround((std::min<double>(wanted, Screen::kMaximumWidth) - Screen::kWidth) / kCell));
+    return Screen::kWidth + std::max(cells, 0) * kCell;
+}
+
+// The window keeps its height and its center.
+void SdlHost::set_widescreen(bool enabled) {
+    widescreen_ = enabled;
+    save_settings();
+    if (fullscreen_ || (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MAXIMIZED) != 0) {
+        return;
+    }
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowPosition(window_.get(), &x, &y);
+    SDL_GetWindowSize(window_.get(), &width, &height);
+    int wanted = window_width(height, enabled, SDL_GetWindowDisplayIndex(window_.get()));
+    int left = x + (width - wanted) / 2;
+    SDL_Rect desktop{};
+    if (SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window_.get()), &desktop) == 0) {
+        wanted = std::min(wanted, desktop.w);
+        left = std::clamp(left, desktop.x, desktop.x + desktop.w - wanted);
+    }
+    SDL_SetWindowSize(window_.get(), wanted, height);
+    SDL_SetWindowPosition(window_.get(), left, y);
 }
 
 // ---- Time --------------------------------------------------------------------------------------
@@ -267,60 +352,155 @@ void SdlHost::pump() {
     }
 }
 
+// A key given to an action no longer has the meaning it had in the original game.
+std::optional<Action> SdlHost::action_of(SDL_Scancode code) const {
+    if (code == SDL_SCANCODE_UNKNOWN) {
+        return std::nullopt;
+    }
+    if (player_keys_) {
+        if (const auto chosen = std::find(chosen_keys_.begin(), chosen_keys_.end(), code); chosen != chosen_keys_.end()) {
+            return static_cast<Action>(chosen - chosen_keys_.begin());
+        }
+    }
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        const auto& original = kOriginalKeys[i];
+        if ((!player_keys_ || chosen_keys_[i] == SDL_SCANCODE_UNKNOWN) && std::find(original.begin(), original.end(), code) != original.end()) {
+            return static_cast<Action>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+bool SdlHost::is_chosen(SDL_Scancode code) const {
+    return code != SDL_SCANCODE_UNKNOWN && std::find(chosen_keys_.begin(), chosen_keys_.end(), code) != chosen_keys_.end();
+}
+
+void SdlHost::use_player_keys(bool enabled) {
+    if (enabled && !player_keys_) { // a key held since a menu must not type its letter in play
+        std::erase_if(keys_, [](const Typed& typed) { return typed.chosen; });
+    }
+    player_keys_ = enabled;
+}
+
+std::string SdlHost::key_name(Action action) const {
+    const auto index = static_cast<std::size_t>(action);
+    const SDL_Scancode code = chosen_keys_[index];
+    if (code == SDL_SCANCODE_UNKNOWN) {
+        const auto& original = kOriginalKeys[index];
+        const bool left = std::any_of(original.begin(), original.end(), [this](SDL_Scancode key) { return key != SDL_SCANCODE_UNKNOWN && !is_chosen(key); });
+        return left ? "" : "NONE";
+    }
+    // As printed on the keyboard, unless the game has no such letter.
+    std::string name = SDL_GetKeyName(SDL_GetKeyFromScancode(code));
+    if (name.empty() || std::any_of(name.begin(), name.end(), [](char c) { return c < ' ' || c > '~'; })) {
+        name = SDL_GetScancodeName(code);
+    }
+    if (name.empty()) {
+        return "KEY " + std::to_string(static_cast<int>(code));
+    }
+    std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
+    return name;
+}
+
+void SdlHost::reset_keys() {
+    chosen_keys_.fill(SDL_SCANCODE_UNKNOWN);
+    save_settings();
+}
+
+// Another action that had the key goes back to its original ones.
+void SdlHost::bind(SDL_Scancode code) {
+    switch (code) {
+    case SDL_SCANCODE_UNKNOWN:
+    case SDL_SCANCODE_F1: // these open the menus and change the window
+    case SDL_SCANCODE_F2:
+    case SDL_SCANCODE_F10:
+    case SDL_SCANCODE_F11: return;
+    case SDL_SCANCODE_ESCAPE: break;
+    default:
+        std::replace(chosen_keys_.begin(), chosen_keys_.end(), code, SDL_SCANCODE_UNKNOWN);
+        chosen_keys_[static_cast<std::size_t>(*capturing_)] = code;
+        save_settings();
+        break;
+    }
+    capturing_.reset();
+    captured_ = code;
+}
+
 void SdlHost::on_key(const SDL_KeyboardEvent& event) {
     const SDL_Keycode code = event.keysym.sym;
-    if (code == SDLK_F11 || (code == SDLK_RETURN && (event.keysym.mod & KMOD_ALT) != 0)) {
+    const SDL_Scancode scancode = event.keysym.scancode;
+    if (capturing_) {
+        ignore_text_ = true;
         if (event.repeat == 0) {
-            fullscreen_ = !fullscreen_;
-            SDL_SetWindowFullscreen(window_.get(), fullscreen_ ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-            SDL_ShowCursor(fullscreen_ ? SDL_DISABLE : SDL_ENABLE);
+            bind(scancode);
         }
         return;
     }
-    if (const int typed = extended_key(code); typed != 0) {
-        keys_.push_back(typed);
+    if (scancode == captured_) {
+        if (event.repeat != 0) {
+            return;
+        }
+        captured_ = SDL_SCANCODE_UNKNOWN;
     }
-    // A key tapped between two game ticks must still count.
-    switch (code) {
-    case SDLK_UP: tapped_.up = true; break;
-    case SDLK_DOWN: tapped_.down = true; break;
-    case SDLK_LEFT: tapped_.left = true; break;
-    case SDLK_RIGHT: tapped_.right = true; break;
-    case SDLK_LSHIFT:
-    case SDLK_RSHIFT: tapped_.shift = true; break;
-    case SDLK_LALT:
-    case SDLK_RALT:
-    case SDLK_LCTRL:
-    case SDLK_RCTRL: tapped_.alt = true; break;
-    default: break;
+    if (code == SDLK_F11 || (code == SDLK_RETURN && (event.keysym.mod & KMOD_ALT) != 0)) {
+        if (event.repeat == 0) {
+            set_fullscreen(!fullscreen_);
+        }
+        return;
+    }
+    const auto action = action_of(scancode);
+    const bool chosen = !text_entry_ && is_chosen(scancode);
+    chosen_text_ = chosen;
+    ignore_text_ = chosen && player_keys_;
+    if (chosen && player_keys_) {
+        switch (*action) {
+        case Action::kLeft: type(key::kLeft); break; // moves do end a pause
+        case Action::kRight: type(key::kRight); break;
+        case Action::kUp: type(key::kUp); break;
+        case Action::kDown: type(key::kDown); break;
+        default: break;
+        }
+    } else if (const int typed = extended_key(code); typed != 0) {
+        keys_.push_back({typed, chosen});
+    }
+    if (action) { // a key tapped between two game ticks must still count
+        press(tapped_, *action);
     }
 }
 
 void SdlHost::on_text(const char* text) {
+    if (ignore_text_) {
+        return;
+    }
     for (; *text != '\0'; ++text) {
         const auto code = static_cast<unsigned char>(*text);
         if (code >= 0x20 && code < 0x7F) {
-            keys_.push_back(code);
+            keys_.push_back({code, chosen_text_});
         }
     }
 }
 
 void SdlHost::on_button(int button) {
+    if (capturing_) { // the buttons keep their meaning: this only gives up
+        capturing_.reset();
+        return;
+    }
     if (text_entry_) {
-        on_entry_button(button);
+        // update_directions already handles the pad, with the stick and the repetition.
+        if (button < SDL_CONTROLLER_BUTTON_DPAD_UP || button > SDL_CONTROLLER_BUTTON_DPAD_RIGHT) {
+            on_entry_button(button);
+        }
         return;
     }
     switch (button) {
     case SDL_CONTROLLER_BUTTON_A: tapped_.shift = true; break;
     case SDL_CONTROLLER_BUTTON_B:
     case SDL_CONTROLLER_BUTTON_X: tapped_.alt = true; break;
-    case SDL_CONTROLLER_BUTTON_Y: keys_.push_back(key::kF1); break;
-    case SDL_CONTROLLER_BUTTON_START: keys_.push_back(key::kEnter); break;
-    case SDL_CONTROLLER_BUTTON_BACK: keys_.push_back(key::kEscape); break;
-    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: keys_.push_back('S'); break;
-    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: keys_.push_back('R'); break;
+    case SDL_CONTROLLER_BUTTON_Y: type(key::kF1); break;
+    case SDL_CONTROLLER_BUTTON_START: type(key::kMenu); break;
+    case SDL_CONTROLLER_BUTTON_BACK: type(key::kEscape); break;
     case SDL_CONTROLLER_BUTTON_LEFTSTICK:
-    case SDL_CONTROLLER_BUTTON_RIGHTSTICK: keys_.push_back(key::kF2); break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSTICK: type(key::kF2); break;
     default: break;
     }
 }
@@ -336,26 +516,29 @@ void SdlHost::on_entry_button(int button) {
             const std::size_t step = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : kLetters.size() - 1;
             next = (kLetters.find(entry_.back()) + step) % kLetters.size();
             entry_.pop_back();
-            keys_.push_back(key::kBackspace);
+            type(key::kBackspace);
         }
         entry_ += kLetters[next];
-        keys_.push_back(static_cast<unsigned char>(entry_.back()));
+        type(static_cast<unsigned char>(entry_.back()));
         break;
     }
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+        if (entry_.size() >= entry_maximum_) { // the game would refuse it too
+            break;
+        }
         entry_ += kLetters[0];
-        keys_.push_back(static_cast<unsigned char>(kLetters[0]));
+        type(static_cast<unsigned char>(kLetters[0]));
         break;
     case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
     case SDL_CONTROLLER_BUTTON_B:
         if (!entry_.empty()) {
             entry_.pop_back();
         }
-        keys_.push_back(key::kBackspace);
+        type(key::kBackspace);
         break;
     case SDL_CONTROLLER_BUTTON_A:
-    case SDL_CONTROLLER_BUTTON_START: keys_.push_back(key::kEnter); break;
-    case SDL_CONTROLLER_BUTTON_BACK: keys_.push_back(key::kEscape); break;
+    case SDL_CONTROLLER_BUTTON_START: type(key::kEnter); break;
+    case SDL_CONTROLLER_BUTTON_BACK: type(key::kEscape); break;
     default: break;
     }
 }
@@ -392,7 +575,7 @@ void SdlHost::update_directions() {
         if (first) {
             (i == kDirectionUp ? tapped_.up : i == kDirectionDown ? tapped_.down : i == kDirectionLeft ? tapped_.left : tapped_.right) = true;
         }
-        keys_.push_back(kDirectionKeys[i]);
+        type(kDirectionKeys[i]);
     }
 }
 
@@ -402,7 +585,7 @@ bool SdlHost::key_pressed() {
 }
 
 int SdlHost::read_key() {
-    const int typed = keys_.front();
+    const int typed = keys_.front().key;
     keys_.pop_front();
     return typed;
 }
@@ -410,26 +593,30 @@ int SdlHost::read_key() {
 HeldKeys SdlHost::held_keys() {
     pump();
     const Uint8* state = SDL_GetKeyboardState(nullptr);
-    const auto down = [state](std::initializer_list<SDL_Scancode> codes) {
-        return std::any_of(codes.begin(), codes.end(), [state](SDL_Scancode code) { return state[code] != 0; });
-    };
     const auto button = [this](SDL_GameControllerButton which) {
         return controller_ && !text_entry_ && SDL_GameControllerGetButton(controller_.get(), which) != 0;
     };
-    const HeldKeys tapped = std::exchange(tapped_, {});
-    HeldKeys keys;
-    keys.up = tapped.up || down({SDL_SCANCODE_UP, SDL_SCANCODE_KP_8}) || directions_[kDirectionUp].held;
-    keys.down = tapped.down || down({SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}) || directions_[kDirectionDown].held;
-    keys.left = tapped.left || down({SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_4}) || directions_[kDirectionLeft].held;
-    keys.right = tapped.right || down({SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_6}) || directions_[kDirectionRight].held;
-    keys.shift = tapped.shift || down({SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT}) || button(SDL_CONTROLLER_BUTTON_A);
-    keys.alt = tapped.alt || down({SDL_SCANCODE_LALT, SDL_SCANCODE_RALT, SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL}) ||
-               button(SDL_CONTROLLER_BUTTON_B) || button(SDL_CONTROLLER_BUTTON_X);
+    HeldKeys keys = std::exchange(tapped_, {});
+    for (int i = SDL_SCANCODE_UNKNOWN + 1; i < SDL_NUM_SCANCODES; ++i) {
+        if (state[i] == 0) {
+            continue;
+        }
+        if (const auto action = action_of(static_cast<SDL_Scancode>(i))) {
+            press(keys, *action);
+        }
+    }
+    keys.up |= directions_[kDirectionUp].held;
+    keys.down |= directions_[kDirectionDown].held;
+    keys.left |= directions_[kDirectionLeft].held;
+    keys.right |= directions_[kDirectionRight].held;
+    keys.shift |= button(SDL_CONTROLLER_BUTTON_A);
+    keys.alt |= button(SDL_CONTROLLER_BUTTON_B) || button(SDL_CONTROLLER_BUTTON_X);
     return keys;
 }
 
-void SdlHost::set_text_entry(bool enabled) {
+void SdlHost::set_text_entry(bool enabled, std::size_t maximum) {
     text_entry_ = enabled;
+    entry_maximum_ = maximum;
     entry_.clear();
 }
 
@@ -522,7 +709,21 @@ void SdlHost::load_settings() {
         if (equals == std::string::npos) {
             continue;
         }
-        const auto device = parse_audio_device(std::string_view(line).substr(equals + 1));
+        const std::string_view name = std::string_view(line).substr(0, equals);
+        const std::string_view value = std::string_view(line).substr(equals + 1);
+        if (name == "widescreen") {
+            widescreen_ = value == "yes";
+            continue;
+        }
+        if (const auto setting = std::find(kKeySettings.begin(), kKeySettings.end(), name); setting != kKeySettings.end()) {
+            int code = 0;
+            std::from_chars(value.data(), value.data() + value.size(), code);
+            if (code > SDL_SCANCODE_UNKNOWN && code < SDL_NUM_SCANCODES) {
+                chosen_keys_[static_cast<std::size_t>(setting - kKeySettings.begin())] = static_cast<SDL_Scancode>(code);
+            }
+            continue;
+        }
+        const auto device = parse_audio_device(value);
         if (!device) {
             continue;
         }
@@ -537,8 +738,14 @@ void SdlHost::load_settings() {
 }
 
 void SdlHost::save_settings() {
-    const std::string text = std::string("music=") + audio_device_name(audio_settings_.music) + "\nsounds=" +
-                             audio_device_name(audio_settings_.sounds) + "\n";
+    std::string text = std::string("music=") + audio_device_name(audio_settings_.music) + "\nsounds=" +
+                       audio_device_name(audio_settings_.sounds) + "\nwidescreen=" +
+                       (widescreen_ ? "yes" : "no") + "\n";
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        if (chosen_keys_[i] != SDL_SCANCODE_UNKNOWN) { // SDL scancodes: a place on the keyboard
+            text += std::string(kKeySettings[i]) + "=" + std::to_string(static_cast<int>(chosen_keys_[i])) + "\n";
+        }
+    }
     save_user_file(kSettingsFile, std::as_bytes(std::span(text)));
 }
 

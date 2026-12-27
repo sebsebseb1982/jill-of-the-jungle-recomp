@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <string>
 
 namespace {
 
@@ -55,8 +56,11 @@ int main(int argc, char** argv) {
         }
         const jill::Episode episode(root, status.number);
         const int demos = status.number == 1 ? 1 : 3;
-        for (int demo = 0; demo < demos; ++demo) {
+        for (int run = 0; run < demos * 3; ++run) { // a wide picture must not change the rules
+            const int demo = run / 3;
             HeadlessHost host;
+            host.wide = run % 3 != 0;
+            host.width = run % 3 == 1 ? 432 : 1280;
             host.limit = 20000;
             jill::Game game(episode, host);
             int checked = 0;
@@ -84,7 +88,7 @@ int main(int argc, char** argv) {
                 }
             };
             game.run_demo(demo);
-            std::cout << "Episode " << status.number << " demo " << demo + 1 << ": " << last << " ticks, " << checked
+            std::cout << "Episode " << status.number << " demo " << demo + 1 << (host.wide ? ", " + std::to_string(host.width) + " pixels wide: " : std::string(": ")) << last << " ticks, " << checked
                       << " positions compared\n";
         }
     }

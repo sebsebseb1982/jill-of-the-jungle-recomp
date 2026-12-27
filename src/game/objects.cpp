@@ -1709,8 +1709,9 @@ int Game::msg_mapdemo(int n, int message, int) {
             draw(pick(kBase, which) + table(kMapDemo) + i + 0x4000, o.x + i * 16, o.y);
         }
     } else if (message == kUpdate) { // stays at a fixed place on the screen
-        o.x = gamevp_.ox + scrollxd_ + 16;
-        o.y = gamevp_.oy + scrollyd_ + 4;
+        const int left = view_.ox + scrollxd_;
+        o.x = (recorded_ ? left : picture_origin(left)) + 16;
+        o.y = view_.oy + scrollyd_ + 4;
         return 1;
     }
     return 0;

@@ -16,7 +16,8 @@ newer.
    `ports/jill-of-the-jungle/data/`. For each episode `N` (1, 2 or 3) you need
    `JJFILEN.EXE`, `JILLN.SHA`, `JILLN.VCL`, `JILLN.CFG`, the levels ending in
    `.JNN`, the songs (`*.DDT`), the demos (`*.MAC`, `*.DEM`) and the shared
-   `JILL.DMA`. One complete episode is enough.
+   `JILL.DMA`. One complete episode is enough. With several, `JJFILE0.EXE` adds
+   the original selection screen.
 3. Launch the port. If it does not start, read
    `ports/jill-of-the-jungle/log.txt`.
 
@@ -30,17 +31,19 @@ The DOS programs are read as data and are never executed.
 | A | Jump, confirm |
 | B / X | Throw, shoot |
 | Y | Help |
-| L1 / R1 | Save / restore |
-| Start / Select | Confirm / quit |
-| Stick click (L3 / R3) | Sound options |
+| Start | Game menu: save, restore, options, help, quit |
+| Select | Quit, leave a menu |
+| Stick click (L3 / R3) | Options |
+
+In the main menu, Start opens the options: music, sounds, mute, speed,
+widescreen and keyboard controls. In other menus, it confirms. When Jill carries the bag of coins, the game menu also
+offers to drop it.
 
 To name a saved game: up and down change the letter, right adds one, left
 removes it, A confirms.
 
 Music and sounds can each use the Sound Blaster or the PC speaker. PC speaker
-music is an addition of this port. On a device without clickable sticks, set
-`music=` and `sounds=` to `soundblaster` or `speaker` in
-`ports/jill-of-the-jungle/conf/settings.txt`.
+music is an addition of this port.
 
 Saved games, scores and settings are kept in `ports/jill-of-the-jungle/conf/`.
 

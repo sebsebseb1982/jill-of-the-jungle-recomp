@@ -31,6 +31,9 @@ public:
         return key;
     }
     jill::HeldKeys held_keys() override { return held; }
+    bool widescreen() const override { return wide; }
+    void set_widescreen(bool enabled) override { wide = enabled; }
+    int picture_width() const override { return wide ? width : jill::Screen::kWidth; }
     jill::AudioSettings audio() const override { return settings; }
     void set_audio(const jill::AudioSettings& value) override { settings = value; }
     void play_speaker(std::span<const jill::SpeakerStep> steps) override {
@@ -42,7 +45,7 @@ public:
         last_sound = samples.size();
     }
     bool sound_playing() override { return false; }
-    void enable_sound(bool) override {}
+    void enable_sound(bool enabled) override { sound_enabled = enabled; }
     void play_song(std::span<const std::byte>) override { ++songs; }
     bool song_playing() override { return songs != 0; }
     std::optional<std::vector<std::byte>> load_user_file(const std::string& name) override {
@@ -64,6 +67,9 @@ public:
     jill::Palette last_palette{};
     int presented = 0;
     jill::AudioSettings settings;
+    bool wide = false;
+    int width = 432; // as for a 16:9 window
+    bool sound_enabled = true;
     int sounds = 0;
     int speaker_sounds = 0;
     int songs = 0;

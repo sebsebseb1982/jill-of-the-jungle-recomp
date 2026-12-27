@@ -6,6 +6,8 @@
 namespace jill {
 namespace {
 
+constexpr int kMenuHeader = 1; // lines above the choices
+
 int to_upper(int key) {
     return key >= 'a' && key <= 'z' ? key - 'a' + 'A' : key;
 }
@@ -46,28 +48,37 @@ int width(std::string_view text, int character) {
 } // namespace
 
 void Game::setup_windows() {
-    window_ = Screen::make_window(0, 0, 0x13, 10, 4, 5, 1);
-    scrnxs_ = 15;
+    const auto frame = [](int width) { return Screen::make_window(0, 0, width / 16 - 1, 10, 4, 5, 1); };
+    screen_.set_width(host_.picture_width());
+    margin_ = (screen_.width() - Screen::kWidth) / 2;
+    window_ = frame(screen_.width());
+    view_ = frame(Screen::kWidth).inner;
+    botvp_.xl = screen_.width();
+    mainvp_.xl = screen_.width();
+    scrnxs_ = kViewColumns + margin_ / 8;
     scrnys_ = 11;
 }
 
 void Game::run() {
-    please_wait();
+    const bool shown = please_wait();
     play_song(episode_.exe().text("_xintrosong"));
-    fade_out();
+    if (shown) {
+        fade_out();
+    }
     screen_.set_page_mode(true);
     draw_game_window();
     page_flip();
     screen_.set_page_mode(false);
     fade_in();
+    discard_input(); // pressing twice to skip the title must not choose in the menu
     main_menu();
     fade_out();
 }
 
-void Game::please_wait() {
+bool Game::please_wait() {
     const auto& exe = episode_.exe();
     screen_.set_page_mode(true);
-    Window window = Screen::make_window(6, 0x38, 11, 3, 0, 0, 2);
+    Window window = Screen::make_window(6 + margin_ / 8, 0x38, 11, 3, 0, 0, 2);
     screen_.draw_window(window);
     screen_.font_color(window.inner, 15, -1);
     screen_.print(window.inner, 0x20, 3, 2, "A NEW RELEASE FROM");
@@ -78,15 +89,54 @@ void Game::please_wait() {
     const std::string title = exe.text("_v_title");
     screen_.print(window.inner, (window.inner.xl - width(title, 8)) / 2, 0x15, 1, title);
     screen_.font_color(mainvp_, 1, 0);
-    screen_.print(mainvp_, 0x40, 0xA0, 2, "NOW LOADING, PLEASE WAIT...");
+    screen_.print(mainvp_, 0x40 + margin_, 0xA0, 2, "NOW LOADING, PLEASE WAIT...");
     page_flip();
     screen_.set_page_mode(false);
-    fade(true);
+    discard_input();
+    bool shown = fade(true, true);
     // Loading takes no time today: hold the title for a moment instead.
     constexpr std::uint32_t kHold = 36;
     const std::uint32_t start = host_.ticks();
-    while (host_.ticks() - start < kHold && !host_.key_pressed()) {
+    while (shown && host_.ticks() - start < kHold) {
         wait_tick();
+        shown = !any_input();
+    }
+    if (!shown) { // black at once, so that the key is seen to act
+        shown_palette_.fill(0);
+        present();
+    }
+    return shown;
+}
+
+void Game::show_ordering_info() {
+    if (load_board(episode_.exe().text("_introboard"))) {
+        discard_input();
+        show_pages(8);
+        fade_out();
+    }
+}
+
+void Game::draw_main_screen() {
+    // The scene fills the last columns of its board, behind a wall. A wide picture continues its left side.
+    constexpr int kFirst = Board::kColumns - kViewColumns;
+    for (int x = 0; margin_ != 0 && x < kFirst; ++x) {
+        for (int y = Board::kRows - scrnys_; y < Board::kRows; ++y) {
+            set_cell(x, y, cell(kFirst, y));
+        }
+    }
+    for (int i = 1; margin_ != 0 && i < numobjs_; ++i) { // those of the scenes behind the wall
+        if (obj(i).x + obj(i).xl <= kFirst * 16 && obj(i).y + obj(i).yl > (Board::kRows - scrnys_) * 16) {
+            obj(i).kind = kKillMe;
+        }
+    }
+    set_origin();
+    draw_board();
+    high_scores(false);
+    screen_.clear(botvp_);
+    screen_.font_color(statvp_, 7, 8);
+    screen_.clear(statvp_);
+    for (int i = 0; i < 16; ++i) { // portrait
+        screen_.shape(statvp_, episode_.exe().word("_facetable") * 0x100 + i + 0x4000, (i & 3) << 4, (i >> 2) << 4);
     }
 }
 
@@ -101,15 +151,11 @@ void Game::main_menu() {
     load_intro();
     while (true) {
         screen_.set_page_mode(true);
-        set_origin();
-        draw_board();
-        high_scores(false);
-        screen_.clear(botvp_);
-        screen_.font_color(statvp_, 7, 8);
-        screen_.clear(statvp_);
-        for (int i = 0; i < 16; ++i) { // portrait
-            screen_.shape(statvp_, exe.word("_facetable") * 0x100 + i + 0x4000, (i & 3) << 4, (i >> 2) << 4);
+        if (resized()) {
+            setup_windows();
+            draw_game_window();
         }
+        draw_main_screen();
         page_flip();
         screen_.set_page_mode(false);
         const int choice = menu(exe.text("_menu1"), exe.text("_menu2"), exe.word("_menuc"), true, 0x18, 9, 8);
@@ -157,7 +203,8 @@ void Game::main_menu() {
         case 'O': page_view(8); break;
         case 'C': page_view(12); break;
         case 'N': page_view(99); break;
-        case key::kF2: audio_menu(); break;
+        case key::kF2:
+        case key::kMenu: options_menu(false); break;
         case 'D':
             demo_loop();
             play_song(exe.text("_xintrosong"));
@@ -175,6 +222,7 @@ bool Game::play_demo(int demo) {
         return false;
     }
     pl_.level = static_cast<signed char>(exe.byte("_demolvl", index));
+    recorded_ = true;
     reenter(false);
     draw_board();
     page_flip();
@@ -182,9 +230,11 @@ bool Game::play_demo(int demo) {
     fade_in();
     play_macro(exe.far_text("_demoname", index));
     if (!macro_playing_) {
+        recorded_ = false;
         return false;
     }
     play(true);
+    recorded_ = false;
     stop_macro();
     return !macro_aborted_;
 }
@@ -211,7 +261,11 @@ int Game::choose_episode(const DataReport& report) {
     text += "4QUIT\r";
     keys += 'Q';
     shown_palette_ = palette_;
-    const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x18, 10, 10);
+    int choice = 0;
+    while (choice == 0) {
+        setup_windows();
+        choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x18, 10, 10);
+    }
     return choice == 'Q' ? 0 : choice - '0';
 }
 
@@ -249,22 +303,24 @@ void Game::demo_loop() {
 
 // ---- Menus and text windows --------------------------------------------------------------------
 
-int Game::menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int columns,
-               int selected) {
-    constexpr int kHeader = 1;
-    constexpr std::uint32_t kIdle = 300;
-    const int lines = count_lines(text);
-    Window window = Screen::make_window(x, 0x40, columns, lines / 2 + 1, 0, 0, 2);
+void Game::draw_menu(const std::string& text, int text_x, Window& window) {
     screen_.draw_window(window);
     screen_.set_page_mode(true);
-    std::uint32_t last_input = host_.ticks();
-    for (int i = lines - 1; i >= 0; --i) {
+    for (int i = count_lines(text) - 1; i >= 0; --i) {
         const Line line = text_line(text, i);
         screen_.font_color(window.inner, line.color, -1);
-        screen_.print(window.inner, (i < kHeader ? 0 : text_x) + 4, i * 8 + 8, 2, line.text);
+        screen_.print(window.inner, (i < kMenuHeader ? 0 : text_x) + 4, i * 8 + 8, 2, line.text);
     }
     page_flip();
     screen_.set_page_mode(false);
+}
+
+int Game::menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int columns,
+               int selected) {
+    constexpr std::uint32_t kIdle = 300;
+    Window window = Screen::make_window(x + margin_ / 8, 0x40, columns, count_lines(text) / 2 + 1, 0, 0, 2);
+    std::uint32_t last_input = host_.ticks();
+    draw_menu(text, text_x, window);
 
     const int cursor_x = (text_x - 12) & ~7;
     int drawn = selected == 0 ? 1 : 0;
@@ -273,11 +329,14 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
     while (true) {
         phase = (phase + 1) % 12;
         if ((phase & 1) != 0 || drawn != selected) {
-            screen_.shape(window.inner, 0x4709, cursor_x, (kHeader + drawn) * 8 + 8);
-            screen_.shape(window.inner, 0x201 + (phase >> 1), cursor_x, (kHeader + selected) * 8 + 8);
+            screen_.shape(window.inner, 0x4709, cursor_x, (kMenuHeader + drawn) * 8 + 8);
+            screen_.shape(window.inner, 0x201 + (phase >> 1), cursor_x, (kMenuHeader + selected) * 8 + 8);
         }
         drawn = selected;
-        check_control_tick(false);
+        check_control_tick(false, timeout);
+        if (resized()) { // the caller draws everything again
+            return key_ = 0;
+        }
         key_ = to_upper(key_);
         const int move = dx1_ + dy1_;
         const std::uint32_t now = host_.ticks();
@@ -289,10 +348,13 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
         if (timeout && now - last_input > kIdle) {
             return key_ = 'D';
         }
-        if (timeout && key_ == key::kF2) {
+        if (timeout && (key_ == key::kF2 || key_ == key::kMenu)) {
             return key_;
         }
         if (key_ == key::kEscape) {
+            if (keys.find(static_cast<char>(key::kEscape)) != std::string::npos) {
+                return key_;
+            }
             key_ = 'Q';
         }
         if (key_ == key::kEnter || key_ == key::kSpace || fire1_ != 0) {
@@ -311,7 +373,7 @@ bool Game::ask_quit() {
 }
 
 // Not in the original, which chose its devices before starting.
-void Game::audio_menu() {
+void Game::options_menu(bool playing) {
     const auto name = [](AudioDevice device) -> std::string {
         switch (device) {
         case AudioDevice::kSoundBlaster: return "SOUND BLASTER";
@@ -321,24 +383,148 @@ void Game::audio_menu() {
     };
     int selected = 0;
     while (true) {
+        if (resized()) {
+            change_width(playing);
+        }
         AudioSettings settings = host_.audio();
-        const std::string text = "7SOUND OPTIONS\r2MUSIC:  " + name(settings.music) + "\r3SOUNDS: " + name(settings.sounds) + "\r4DONE\r";
-        switch (menu(text, "MSQ", 3, false, 0x14, 11, 10, selected)) {
+        const auto fullscreen = host_.fullscreen();
+        std::string text = "7OPTIONS\r2MUSIC:  " + name(settings.music) + "\r3SOUNDS: " + name(settings.sounds) +
+                           "\r3MUTE SOUNDS: " + (sound_on_ ? "NO" : "YES") + "\r5SPEED: " + (turtle_ ? "SLOW" : "NORMAL") + "\r";
+        std::string keys = "MSNT";
+        if (fullscreen) {
+            text += std::string("5FULL SCREEN: ") + (*fullscreen ? "YES" : "NO") + "\r";
+            keys += 'F';
+        }
+        text += std::string("5WIDESCREEN: ") + (host_.widescreen() ? "YES" : "NO") + "\r6CONTROLS\r4DONE\r";
+        keys += "WCQ";
+        const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected);
+        if (choice == 0) {
+            continue;
+        }
+        selected = static_cast<int>(keys.find(static_cast<char>(choice)));
+        switch (choice) {
         case 'M':
-            selected = 0;
             settings.music = settings.music == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker
                              : settings.music == AudioDevice::kSpeaker    ? AudioDevice::kNone
                                                                           : AudioDevice::kSoundBlaster;
             host_.set_audio(settings);
             break;
         case 'S':
-            selected = 1;
             settings.sounds = settings.sounds == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker : AudioDevice::kSoundBlaster;
             host_.set_audio(settings);
             sound(1, 0x16);
             break;
+        case 'N':
+            sound_on_ = !sound_on_;
+            host_.enable_sound(sound_on_);
+            break;
+        case 'T': turtle_ = !turtle_; break;
+        case 'F': host_.set_fullscreen(!*fullscreen); break;
+        case 'W': host_.set_widescreen(!host_.widescreen()); break;
+        case 'C': controls_menu(playing); break;
         default: return;
         }
+    }
+}
+
+// The window has another shape: draws the same moment again, more or less wide.
+void Game::change_width(bool playing) {
+    const Viewport view = view_;
+    setup_windows();
+    screen_.set_page_mode(true);
+    draw_game_window();
+    if (playing) {
+        view_ = view;
+        gamevp_.ox = picture_origin(view_.ox);
+        gamevp_.oy = view_.oy;
+        oldmovex_ = 0;
+        oldmovey_ = 0;
+        draw_commands();
+        redraw_picture();
+    } else {
+        draw_main_screen();
+    }
+    page_flip();
+    screen_.set_page_mode(false);
+}
+
+// The keys of the player only count in play: whatever they are, the menus can still be used.
+void Game::controls_menu(bool playing) {
+    struct Row {
+        Action action;
+        char key;
+        const char* name;
+        const char* original;
+    };
+    static constexpr std::array<Row, kActionCount> kRows = {{
+        {Action::kLeft, 'L', "LEFT", "LEFT ARROW"},
+        {Action::kRight, 'R', "RIGHT", "RIGHT ARROW"},
+        {Action::kUp, 'U', "UP", "UP ARROW"},
+        {Action::kDown, 'D', "DOWN", "DOWN ARROW"},
+        {Action::kJump, 'J', "JUMP", "SHIFT"},
+        {Action::kThrow, 'T', "THROW", "ALT OR CTRL"},
+    }};
+    constexpr int kTextX = 0x14;
+    constexpr int kX = 11;
+    constexpr int kColumns = 10;
+    constexpr std::size_t kNameRoom = 14;
+    int selected = 0;
+    while (true) {
+        if (resized()) {
+            change_width(playing);
+        }
+        std::string text = "7CONTROLS\r";
+        std::string keys;
+        for (const Row& row : kRows) {
+            std::string name = host_.key_name(row.action);
+            name = name.empty() ? row.original : name.substr(0, kNameRoom);
+            text += std::string("3") + row.name + ": " + name + "\r";
+            keys += row.key;
+        }
+        text += "5ORIGINAL KEYS\r4DONE\r";
+        keys += "OQ";
+        const int choice = menu(text, keys, static_cast<int>(keys.size()), false, kTextX, kX, kColumns, selected);
+        if (choice == 0) {
+            continue;
+        }
+        selected = static_cast<int>(keys.find(static_cast<char>(choice)));
+        if (choice == 'Q') {
+            return;
+        }
+        if (choice == 'O') {
+            host_.reset_keys();
+        } else {
+            const Row& row = kRows[static_cast<std::size_t>(selected)];
+            const std::string prompt = std::string("7") + row.name + "\r3PRESS A KEY\r2ESCAPE: CANCEL\r";
+            Window window = Screen::make_window(kX + margin_ / 8, 0x40, kColumns, count_lines(prompt) / 2 + 1, 0, 0, 2);
+            draw_menu(prompt, kTextX, window);
+            host_.capture_key(row.action);
+            while (host_.capturing_key()) {
+                wait_tick();
+            }
+        }
+        if (playing) { // the panel names the keys
+            draw_commands();
+        }
+    }
+}
+
+// Not in the original: gives every command of the game to a controller.
+int Game::pause_menu() {
+    std::string text = "7PAUSE\r2CONTINUE\r3SAVE\r3RESTORE\r5OPTIONS\r5HELP\r";
+    std::string keys = "\x1BSROH";
+    if (obj(0).kind == kPlayer && obj(0).state == kStand && count_inventory(kItemBag) != 0) {
+        text += "6DROP THE BAG\r";
+        keys += 'B';
+    }
+    text += "4QUIT\r";
+    keys += 'Q';
+    switch (const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 13, 7)) {
+    case key::kEscape: return 0;
+    case 'O': return key::kF2;
+    case 'H': return key::kF1;
+    case 'B': return key::kSpace;
+    default: return choice;
     }
 }
 
@@ -361,7 +547,7 @@ void Game::text_window(int number) {
     }
     constexpr int kStep = 6;
     screen_.set_page_mode(true);
-    Window window = Screen::make_window(gamevp_.x / 8 + 2, gamevp_.y + 16, gamevp_.xl / 16 - 3, gamevp_.yl / 16 - 4, 0, 0, 0);
+    Window window = Screen::make_window((gamevp_.x + margin_) / 8 + 2, gamevp_.y + 16, view_.xl / 16 - 3, view_.yl / 16 - 4, 0, 0, 0);
     screen_.draw_window(window);
     screen_.font_color(window.inner, 7, 1);
     screen_.clear(window.inner);
@@ -423,7 +609,7 @@ void Game::level_message(int level) {
     if (text.empty()) {
         return;
     }
-    Window window = Screen::make_window(12, 0x30, 11, 4, 4, 0, 0);
+    Window window = Screen::make_window(12 + margin_ / 8, 0x30, 11, 4, 4, 0, 0);
     window.top.y = window.inner.y;
     window.top.yl = window.inner.yl;
     screen_.set_page_mode(true);
@@ -457,8 +643,26 @@ void Game::finish_level_message() {
     }
 }
 
-// Full-screen pages of the current board: credits, story, ordering information.
-void Game::page_view(int page) {
+// Full-screen pages of the current board: credits, story, ordering information. They lie side by side
+// on the board, so a wide picture continues their first and last columns instead of showing the next one.
+void Game::draw_page_sides() {
+    constexpr int kLast = Screen::kWidth / 16 - 1;
+    const int first = gamevp_.ox >> 4;
+    const int top = gamevp_.oy >> 4;
+    const Viewport left{0, 0, margin_, Screen::kHeight};
+    const Viewport right{margin_ + Screen::kWidth, 0, margin_, Screen::kHeight};
+    for (int row = top; row <= top + scrnys_; ++row) {
+        const int y = row * 16 - gamevp_.oy;
+        for (int x = 0; x < margin_; x += 16) {
+            screen_.shape(left, cell_info(cell(first, row)).shape, margin_ - 16 - x, y);
+            screen_.shape(right, cell_info(cell(first + kLast, row)).shape, x, y);
+        }
+    }
+}
+
+void Game::show_pages(int page) {
+    const int columns = scrnxs_;
+    const int rows = scrnys_;
     scrnxs_ = 20;
     scrnys_ = 13;
     while (true) {
@@ -474,14 +678,23 @@ void Game::page_view(int page) {
             break;
         }
         const Viewport saved = gamevp_;
+        const Viewport saved_view = view_;
+        if (margin_ != 0) {
+            screen_.clear(mainvp_);
+        }
         gamevp_ = mainvp_;
+        gamevp_.x = margin_;
+        gamevp_.xl = Screen::kWidth;
         gamevp_.ox = obj(found).x;
         gamevp_.oy = obj(found).y;
+        view_ = gamevp_;
         draw_board();
+        draw_page_sides();
         page_flip();
         screen_.set_page_mode(false);
         fade_in();
         gamevp_ = saved;
+        view_ = saved_view;
         if (page == 99) {
             noise_maker();
         } else {
@@ -497,8 +710,12 @@ void Game::page_view(int page) {
         page = obj(found).xd;
     }
     fire1off_ = 1;
-    scrnxs_ = 15;
-    scrnys_ = 11;
+    scrnxs_ = columns;
+    scrnys_ = rows;
+}
+
+void Game::page_view(int page) {
+    show_pages(page);
     screen_.set_page_mode(true);
     fade_out();
     draw_game_window();
@@ -644,7 +861,7 @@ void Game::save_game() {
 void Game::input_text(Viewport& viewport, int x, int y, int font, std::string& text, std::size_t maximum) {
     const int step = font == 1 ? 8 : 6;
     bool untouched = true;
-    host_.set_text_entry(true);
+    host_.set_text_entry(true, maximum);
     screen_.print(viewport, x, y, font, text);
     do {
         const int end = x + width(text, step);
@@ -672,7 +889,7 @@ void Game::input_text(Viewport& viewport, int x, int y, int font, std::string& t
         }
         untouched = false;
     } while (key_ != key::kEnter && key_ != key::kEscape);
-    host_.set_text_entry(false);
+    host_.set_text_entry(false, 0);
     fire1off_ = 1;
 }
 

@@ -26,6 +26,7 @@ public:
     void run();             // title, menu, game; returns when the player quits
     void run_demo(int demo); // one recorded demo, without the menu
     int choose_episode(const DataReport& report); // number, or 0 to quit; for a set of several episodes
+    void show_ordering_info(); // for the choice of the original launcher
     void show_board(const std::string& name); // draws one board, for inspection
 
     // Called at the end of every game tick; used by tests and tools.
@@ -47,6 +48,7 @@ private:
     static constexpr int kMaximumObjects = 0x100;
     static constexpr int kMaximumOnScreen = 0xC0;
     static constexpr int kMapLevel = 0x7F;
+    static constexpr int kViewColumns = 15; // cells across the original view, the last one cut in half
 
     struct CellInfo {
         int shape = 0x4700;
@@ -85,7 +87,10 @@ private:
     bool just_move(int n, int x, int y);
     bool fish_do(int n, int x, int y);
     bool crawl(int n, int dx, int dy);
+    // Shots live as long as they are seen. A recorded demo only knows the original view.
+    const Viewport& seen() const { return recorded_ ? view_ : gamevp_; }
     bool on_screen(int n) const;
+    bool is_shown(const Object& o) const; // in the picture, whatever the rules say
     void seek_player(int n, Word& dx, Word& dy) const;
     void point_vector(int target, int from, Word& dx, Word& dy, int size) const;
     int vector_distance(int a, int b) const;
@@ -107,6 +112,7 @@ private:
     void update_background();
     void update_objects(bool active);
     void set_origin();
+    int picture_origin(int view_x) const;
     void refresh(bool paged);
     void scroll_paged(int dx, int dy);
     int block(int x, int y, int message);
@@ -115,6 +121,7 @@ private:
     void draw_cell(int x, int y);
     void draw_board();
     void redraw_everything();
+    void redraw_picture();
 
     // objects.cpp and player.cpp: one handler per kind
     using Handler = int (Game::*)(int n, int message, int z);
@@ -203,11 +210,14 @@ private:
     void wait_tick();
     void present();
     void page_flip();
-    void fade(bool in);
+    bool fade(bool in, bool can_skip = false); // false if skipped
     void fade_in();
     void fade_out();
-    void check_control(bool held);
-    void check_control_tick(bool held); // waits for the next clock tick first
+    // key::kMenu reads as Enter, except where it opens a menu.
+    void check_control(bool held, bool opens_menu = false);
+    bool any_input();     // key or button, just pressed
+    void discard_input(); // a button still held stays silent until it is released
+    void check_control_tick(bool held, bool opens_menu = false); // waits for the next clock tick first
     void play_macro(const std::string& name);
     void stop_macro();
     void read_macro();
@@ -234,15 +244,23 @@ private:
 
     // menus.cpp
     void setup_windows();
-    void please_wait();
+    bool please_wait(); // false if skipped
     void main_menu();
     void demo_loop();
+    void draw_menu(const std::string& text, int text_x, Window& window);
     int menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int width, int selected = 0);
     bool ask_quit();
-    void audio_menu();
+    void draw_main_screen();
+    void options_menu(bool playing);
+    bool resized() const { return host_.picture_width() != screen_.width(); }
+    void change_width(bool playing);
+    void controls_menu(bool playing);
+    int pause_menu(); // the key of the chosen command, or 0
     void text_window(int number);
     void print_text_line(Viewport& viewport, int y, const std::string& text, int line);
     void page_view(int page);
+    void show_pages(int page);
+    void draw_page_sides();
     void noise_maker();
     void high_scores(bool enter);
     int choose_slot(std::string_view title, std::string_view empty);
@@ -266,17 +284,23 @@ private:
     std::uint32_t seed_ = 1;
 
     Window window_{};
+    // The rules only know view_, the part of the board that the original showed: it decides what moves
+    // and when the picture scrolls. gamevp_ is what is drawn, the same or wider by margin_ on each side.
+    Viewport view_{};
+    int margin_ = 0;
     Viewport& gamevp_ = window_.inner;
     Viewport& cmdvp_ = window_.top;
     Viewport& statvp_ = window_.bottom;
     Viewport botvp_{0, 0xBC, 0x140, 0xC, 0, 0, 1, 0};
     Viewport mainvp_{0, 0, 320, 200, 0, 0, 1, 0};
-    int scrnxs_ = 15;
+    int scrnxs_ = kViewColumns; // cells across gamevp_
     int scrnys_ = 11;
     int scrollxd_ = 0;
     int scrollyd_ = 0;
     int oldscrollxd_ = 0;
     int oldscrollyd_ = 0;
+    int oldmovex_ = 0; // the same for the picture, which stops sooner when it is wide
+    int oldmovey_ = 0;
     int statmodflg_ = 0;
     std::string botmsg_;
     int botcol_ = 0;
@@ -300,6 +324,7 @@ private:
     int fire1off_ = 0;
     int fire2off_ = 0;
     std::uint32_t control_clock_ = 0;
+    bool paused_ = false;
     int cursor_ = 0;
     int slot_ = 0;
 
@@ -308,6 +333,7 @@ private:
     Word macro_time_;
     Word macro_delay_;
     bool macro_playing_ = false;
+    bool recorded_ = false; // a whole demo, or the ticks of a level that a macro plays
     bool macro_aborted_ = false;
     int macro_abort_ = 0; // 0: any key stops the macro, 1: only Escape, 2: nothing
 

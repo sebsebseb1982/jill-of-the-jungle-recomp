@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./Jill of the Jungle.sh</path>
+    <name>Jill of the Jungle (experimental)</name>
+    <desc>Engine reconstruction of the three episodes; requires your own original game data. Not tested on a console.</desc>
+    <genre>Platform</genre>
+  </game>
+</gameList>

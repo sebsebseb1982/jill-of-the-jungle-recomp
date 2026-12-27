@@ -1,0 +1,124 @@
+#pragma once
+
+#include "audio/mixer.h"
+#include "game/host.h"
+
+#include <SDL.h>
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace jill {
+
+// "soundblaster", "speaker" or "off", in the settings file and on the command line.
+const char* audio_device_name(AudioDevice device);
+std::optional<AudioDevice> parse_audio_device(std::string_view name);
+
+struct HostOptions {
+    std::filesystem::path user_directory; // saves and settings
+    bool fullscreen = false;
+    bool hidden = false;
+    int frames = 0; // quit after this many images, 0 for no limit
+    std::optional<AudioDevice> music;  // override the remembered settings
+    std::optional<AudioDevice> sounds;
+};
+
+// Runs the game in an SDL2 window, with the keyboard or a game controller.
+class SdlHost final : public Host {
+public:
+    explicit SdlHost(const HostOptions& options);
+    ~SdlHost() override;
+    SdlHost(const SdlHost&) = delete;
+    SdlHost& operator=(const SdlHost&) = delete;
+
+    void set_title(const std::string& title);
+
+    void present(const Screen::Page& page, const Palette& palette) override;
+    std::uint32_t ticks() override;
+    void wait_tick() override;
+    void wait_retrace() override;
+
+    bool key_pressed() override;
+    int read_key() override;
+    HeldKeys held_keys() override;
+    void set_text_entry(bool enabled) override;
+
+    AudioSettings audio() const override { return audio_settings_; }
+    void set_audio(const AudioSettings& settings) override;
+    void play_sound(std::span<const std::uint8_t> samples) override;
+    void play_speaker(std::span<const SpeakerStep> steps) override;
+    bool sound_playing() override;
+    void enable_sound(bool enabled) override;
+    void play_song(std::span<const std::byte> song) override;
+    bool song_playing() override;
+
+    std::optional<std::vector<std::byte>> load_user_file(const std::string& name) override;
+    void save_user_file(const std::string& name, std::span<const std::byte> data) override;
+
+private:
+    struct Deleter {
+        void operator()(SDL_Window* window) const { SDL_DestroyWindow(window); }
+        void operator()(SDL_Renderer* renderer) const { SDL_DestroyRenderer(renderer); }
+        void operator()(SDL_Texture* texture) const { SDL_DestroyTexture(texture); }
+        void operator()(SDL_GameController* controller) const { SDL_GameControllerClose(controller); }
+    };
+    template <typename T>
+    using Handle = std::unique_ptr<T, Deleter>;
+
+    // Ends SDL after every handle below has been released.
+    struct Library {
+        Library();
+        ~Library() { SDL_Quit(); }
+    };
+
+    struct Button { // of the controller, seen as a direction key
+        bool held = false;
+        double repeat_at = 0;
+    };
+
+    double seconds() const;
+    void pump();
+    void pause(double until);
+    void open_controller();
+    void on_key(const SDL_KeyboardEvent& event);
+    void on_text(const char* text);
+    void on_button(int button);
+    void on_entry_button(int button);
+    void update_directions();
+    void redraw();
+    void load_settings();
+    void save_settings();
+    std::filesystem::path user_path(const std::string& name) const;
+
+    Library library_;
+    HostOptions options_;
+    Handle<SDL_Window> window_;
+    Handle<SDL_Renderer> renderer_;
+    Handle<SDL_Texture> image_;
+    Handle<SDL_Texture> enlarged_;
+    int enlarged_scale_ = 0;
+    std::vector<std::uint32_t> pixels_;
+    Handle<SDL_GameController> controller_;
+    bool fullscreen_ = false;
+    int presented_ = 0;
+
+    std::uint64_t clock_start_ = 0;
+    std::deque<int> keys_;
+    HeldKeys tapped_; // pressed since held_keys was last read
+    std::array<Button, 4> directions_{}; // up, down, left, right
+    bool text_entry_ = false;
+    std::string entry_; // letters picked with the controller
+
+    std::unique_ptr<Mixer> mixer_;
+    SDL_AudioDeviceID audio_device_ = 0;
+    AudioSettings audio_settings_;
+};
+
+} // namespace jill

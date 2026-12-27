@@ -1,0 +1,63 @@
+# Jill of the Jungle — PortMaster WIP
+
+An experimental AArch64 port of the three episodes of *Jill of the Jungle*
+(Epic MegaGames, 1992), rebuilt from an analysis of the original programs. The
+game is playable on a PC, but this package **has not been tested on a console**.
+
+No original code, DOS executable, level, artwork, screenshot, cover, music, or
+other game data is included. The device must provide SDL2 and glibc 2.28 or
+newer.
+
+## Install
+
+1. Extract `Jill of the Jungle.sh` into `ROMS/Ports/` and the complete
+   `jill-of-the-jungle/` directory into `ports/` on the same SD card.
+2. Copy the files of your own original game into
+   `ports/jill-of-the-jungle/data/`. For each episode `N` (1, 2 or 3) you need
+   `JJFILEN.EXE`, `JILLN.SHA`, `JILLN.VCL`, `JILLN.CFG`, the levels ending in
+   `.JNN`, the songs (`*.DDT`), the demos (`*.MAC`, `*.DEM`) and the shared
+   `JILL.DMA`. One complete episode is enough.
+3. Launch the port. If it does not start, read
+   `ports/jill-of-the-jungle/log.txt`.
+
+The DOS programs are read as data and are never executed.
+
+## Controls
+
+| Button | Action |
+| --- | --- |
+| D-pad / left stick | Move, climb, look up and down, choose in menus |
+| A | Jump, confirm |
+| B / X | Throw, shoot |
+| Y | Help |
+| L1 / R1 | Save / restore |
+| Start / Select | Confirm / quit |
+| Stick click (L3 / R3) | Sound options |
+
+To name a saved game: up and down change the letter, right adds one, left
+removes it, A confirms.
+
+Music and sounds can each use the Sound Blaster or the PC speaker. PC speaker
+music is an addition of this port. On a device without clickable sticks, set
+`music=` and `sounds=` to `soundblaster` or `speaker` in
+`ports/jill-of-the-jungle/conf/settings.txt`.
+
+Saved games, scores and settings are kept in `ports/jill-of-the-jungle/conf/`.
+
+## Build
+
+From the root of the source tree, with Python 3.10 or newer and CMake:
+
+```sh
+python3 -m pip install -r tools/requirements-portmaster.txt
+python3 tools/portmaster/build.py
+python3 tools/portmaster/package.py --allow-wip
+python3 tests/test_portmaster.py
+```
+
+The build uses Zig 0.16.0 and the SDL 2.0.12 headers, both pinned, and targets
+`aarch64-linux-gnu.2.28`. SDL2 is linked through a stub that is never packaged.
+`package.py` checks the build information, both ELF files and an exact list of
+files before it writes a reproducible ZIP in `dist/`.
+
+Licenses and notices are in `jill-of-the-jungle/licenses/`.

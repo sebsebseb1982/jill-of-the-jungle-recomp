@@ -1,0 +1,22 @@
+# Builds et outils locaux
+.tools/
+build/
+build-*/
+out/
+dist/
+.vs/
+*.user
+
+# Données proprietaires du jeu original : ne jamais les committer
+data/*
+!data/PUT_GAME_DATA_HERE.txt
+
+# Copies décompilées/décompressées, projets Ghidra et documentation de travail : locaux
+/analysis/
+docs/
+HANDOFF.md
+
+# Dépendances locales
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,4 @@
+Placez ici les fichiers de votre copie originale de Jill of the Jungle.
+Les données du jeu ne sont pas incluses dans le code source et ne doivent
+pas être commitées. Les exécutables DOS sont analysés statiquement, jamais
+lancés par les outils de reconstruction.

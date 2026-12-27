@@ -1,0 +1,19 @@
+{
+  "version": 4,
+  "name": "jill-of-the-jungle-wip.zip",
+  "items": ["Jill of the Jungle.sh", "jill-of-the-jungle"],
+  "items_opt": null,
+  "attr": {
+    "title": "Jill of the Jungle (experimental)",
+    "porter": "local-wip",
+    "desc": "Jill of the Jungle (three episodes), rebuilt from an analysis of the original programs. Original game data is required. This WIP has not been tested on a console.",
+    "inst": "Copy your own supported Jill of the Jungle episode files to ports/jill-of-the-jungle/data. See README.md and log.txt. No original game files or artwork are included.",
+    "genres": ["platform"],
+    "image": {},
+    "rtr": false,
+    "exp": true,
+    "runtime": null,
+    "reqs": [],
+    "arch": ["aarch64"]
+  }
+}

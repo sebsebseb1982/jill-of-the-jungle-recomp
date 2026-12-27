@@ -1,0 +1,9 @@
+Place your own original Jill of the Jungle files in this directory.
+
+No original game files, artwork, music, or DOS executables are included in
+this PortMaster package. At least one complete, supported episode is required.
+For episode N (1, 2, or 3), the current data checker looks for JJFILEN.EXE,
+JILLN.SHA, JILLN.VCL, JILLN.CFG, JILL.DMA, and numeric level files ending in
+.JNN. The original DOS executables are inspected as data, never executed.
+
+See ../log.txt after launching for the detailed preflight result.

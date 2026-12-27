@@ -189,14 +189,13 @@ void SdlHost::set_title(const std::string& title) { SDL_SetWindowTitle(window_.g
 // ---- Picture -----------------------------------------------------------------------------------
 
 void SdlHost::present(const Screen::Page& page, const Palette& palette) {
-    std::array<std::uint32_t, 256> colors{};
-    for (std::size_t i = 0; i < colors.size(); ++i) {
+    for (std::size_t i = 0; i < colors_.size(); ++i) {
         std::uint32_t color = 0xFF;
         for (std::size_t j = 0; j < 3; ++j) {
             const unsigned level = palette[i * 3 + j] & 0x3FU;
             color = color << 8 | level << 2 | level >> 4;
         }
-        colors[i] = color;
+        colors_[i] = color;
     }
     if (page.width != image_width_) {
         image_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, page.width, Screen::kHeight));
@@ -207,8 +206,9 @@ void SdlHost::present(const Screen::Page& page, const Palette& palette) {
         enlarged_scale_ = 0;
     }
     pixels_.resize(page.pixels.size());
-    std::transform(page.pixels.begin(), page.pixels.end(), pixels_.begin(), [&](std::uint8_t pixel) { return colors[pixel]; });
+    std::transform(page.pixels.begin(), page.pixels.end(), pixels_.begin(), [&](std::uint8_t pixel) { return colors_[pixel]; });
     SDL_UpdateTexture(image_.get(), nullptr, pixels_.data(), page.width * 4);
+    page_ = page;
     redraw();
     if (++presented_ == options_.frames) {
         throw QuitRequested{};
@@ -216,7 +216,7 @@ void SdlHost::present(const Screen::Page& page, const Palette& palette) {
 }
 
 // The 320x200 picture filled a 4:3 screen; a wide one fills the window. It is first enlarged by a whole factor, then stretched
-// smoothly, so that pixels keep their edges without looking uneven.
+// smoothly, so that pixels keep their edges without looking uneven. The smoother, if chosen, does the first step.
 void SdlHost::redraw() {
     int width = 0;
     int height = 0;
@@ -227,17 +227,27 @@ void SdlHost::redraw() {
     area.x = (width - area.w) / 2;
     area.y = (height - area.h) / 2;
 
-    const int scale = std::clamp((area.h + Screen::kHeight - 1) / Screen::kHeight, 1, 6);
+    SDL_RendererInfo info{};
+    int largest = Smoother::kMaximumScale;
+    if (SDL_GetRendererInfo(renderer_.get(), &info) == 0 && info.max_texture_width > 0 && image_width_ > 0) {
+        largest = std::clamp(info.max_texture_width / image_width_, 1, largest);
+    }
+    const int scale = std::clamp((area.h + Screen::kHeight - 1) / Screen::kHeight, 1, largest);
     if (scale != enlarged_scale_) {
         enlarged_scale_ = scale;
-        enlarged_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        enlarged_.reset(SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_ARGB8888,
+                                          smooth_pixels_ ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_TARGET,
                                           image_width_ * scale, Screen::kHeight * scale));
         if (enlarged_) {
             SDL_SetTextureScaleMode(enlarged_.get(), SDL_ScaleModeLinear);
         }
     }
     SDL_Texture* source = image_.get();
-    if (enlarged_ && SDL_SetRenderTarget(renderer_.get(), enlarged_.get()) == 0) {
+    if (enlarged_ && smooth_pixels_) {
+        const auto& smoothed = smoother_.enlarge(page_, colors_, scale);
+        SDL_UpdateTexture(enlarged_.get(), nullptr, smoothed.data(), image_width_ * scale * 4);
+        source = enlarged_.get();
+    } else if (enlarged_ && SDL_SetRenderTarget(renderer_.get(), enlarged_.get()) == 0) {
         SDL_RenderCopy(renderer_.get(), image_.get(), nullptr, nullptr);
         SDL_SetRenderTarget(renderer_.get(), nullptr);
         source = enlarged_.get();
@@ -293,6 +303,13 @@ void SdlHost::set_widescreen(bool enabled) {
     }
     SDL_SetWindowSize(window_.get(), wanted, height);
     SDL_SetWindowPosition(window_.get(), left, y);
+}
+
+// Seen in the next picture: the menu draws itself again.
+void SdlHost::set_smooth_pixels(bool enabled) {
+    smooth_pixels_ = enabled;
+    enlarged_scale_ = 0; // needs another kind of texture
+    save_settings();
 }
 
 // ---- Time --------------------------------------------------------------------------------------
@@ -715,6 +732,10 @@ void SdlHost::load_settings() {
             widescreen_ = value == "yes";
             continue;
         }
+        if (name == "smooth_pixels") {
+            smooth_pixels_ = value == "yes";
+            continue;
+        }
         if (const auto setting = std::find(kKeySettings.begin(), kKeySettings.end(), name); setting != kKeySettings.end()) {
             int code = 0;
             std::from_chars(value.data(), value.data() + value.size(), code);
@@ -740,7 +761,7 @@ void SdlHost::load_settings() {
 void SdlHost::save_settings() {
     std::string text = std::string("music=") + audio_device_name(audio_settings_.music) + "\nsounds=" +
                        audio_device_name(audio_settings_.sounds) + "\nwidescreen=" +
-                       (widescreen_ ? "yes" : "no") + "\n";
+                       (widescreen_ ? "yes" : "no") + "\nsmooth_pixels=" + (smooth_pixels_ ? "yes" : "no") + "\n";
     for (std::size_t i = 0; i < kActionCount; ++i) {
         if (chosen_keys_[i] != SDL_SCANCODE_UNKNOWN) { // SDL scancodes: a place on the keyboard
             text += std::string(kKeySettings[i]) + "=" + std::to_string(static_cast<int>(chosen_keys_[i])) + "\n";

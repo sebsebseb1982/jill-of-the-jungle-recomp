@@ -168,6 +168,7 @@ void test_widescreen(const jill::Episode& episode) {
     host.limit = 3000;
     host.type_at(100, key::kF2);
     host.type_at(110, 'W');
+    host.type_at(120, 'P');
     host.type_at(130, 'Q');
     host.type_at(150, 'P');
     host.right_from = 210;
@@ -195,6 +196,7 @@ void test_widescreen(const jill::Episode& episode) {
     game.run();
     CHECK(host.keys.empty());
     CHECK(!host.wide);
+    CHECK(host.smooth);
     CHECK(wide > 50);
     CHECK(narrow > 20);
     CHECK(before == after);

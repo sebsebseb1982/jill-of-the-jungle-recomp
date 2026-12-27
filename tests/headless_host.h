@@ -33,6 +33,8 @@ public:
     jill::HeldKeys held_keys() override { return held; }
     bool widescreen() const override { return wide; }
     void set_widescreen(bool enabled) override { wide = enabled; }
+    bool smooth_pixels() const override { return smooth; }
+    void set_smooth_pixels(bool enabled) override { smooth = enabled; }
     int picture_width() const override { return wide ? width : jill::Screen::kWidth; }
     jill::AudioSettings audio() const override { return settings; }
     void set_audio(const jill::AudioSettings& value) override { settings = value; }
@@ -68,6 +70,7 @@ public:
     int presented = 0;
     jill::AudioSettings settings;
     bool wide = false;
+    bool smooth = false;
     int width = 432; // as for a 16:9 window
     bool sound_enabled = true;
     int sounds = 0;

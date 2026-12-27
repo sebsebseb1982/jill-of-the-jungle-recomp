@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/mixer.h"
+#include "engine/smoother.h"
 #include "game/host.h"
 
 #include <SDL.h>
@@ -55,6 +56,8 @@ public:
 
     bool widescreen() const override { return widescreen_; }
     void set_widescreen(bool enabled) override;
+    bool smooth_pixels() const override { return smooth_pixels_; }
+    void set_smooth_pixels(bool enabled) override;
     int picture_width() const override;
 
     void use_player_keys(bool enabled) override;
@@ -127,9 +130,13 @@ private:
     Handle<SDL_Texture> enlarged_;
     int enlarged_scale_ = 0;
     std::vector<std::uint32_t> pixels_;
+    Screen::Page page_; // the last picture and its colors, for the smoother
+    std::array<std::uint32_t, 256> colors_{};
+    Smoother smoother_;
     Handle<SDL_GameController> controller_;
     bool fullscreen_ = false;
     bool widescreen_ = false;
+    bool smooth_pixels_ = false;
     int image_width_ = 0; // of the last picture
     int presented_ = 0;
 

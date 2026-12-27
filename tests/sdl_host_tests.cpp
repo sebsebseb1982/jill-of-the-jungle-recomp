@@ -126,11 +126,14 @@ void test_conflicts(SdlHost& host) {
 
 void test_pictures(SdlHost& host) {
     const Palette palette{};
-    for (const int width : {Screen::kWidth, Screen::kMaximumWidth, Screen::kWidth}) {
-        Screen::Page page;
-        page.width = width;
-        page.pixels.assign(static_cast<std::size_t>(width) * Screen::kHeight, 1);
-        host.present(page, palette);
+    for (const bool smooth : {false, true, false}) {
+        host.set_smooth_pixels(smooth);
+        for (const int width : {Screen::kWidth, Screen::kMaximumWidth, Screen::kWidth}) {
+            Screen::Page page;
+            page.width = width;
+            page.pixels.assign(static_cast<std::size_t>(width) * Screen::kHeight, 1);
+            host.present(page, palette);
+        }
     }
     // Only a wide picture follows the window, by whole cells.
     CHECK(host.picture_width() == Screen::kWidth);
@@ -153,23 +156,28 @@ int main(int, char**) {
     {
         SdlHost host(options);
         CHECK(!host.widescreen());
+        CHECK(!host.smooth_pixels());
         test_chosen_keys(host);
         test_conflicts(host);
         test_pictures(host);
         host.set_widescreen(true);
+        host.set_smooth_pixels(true);
     }
     {
         SdlHost host(options); // everything was remembered
         CHECK(host.widescreen());
+        CHECK(host.smooth_pixels());
         CHECK(host.key_name(Action::kRight) == "A");
         CHECK(host.key_name(Action::kJump) == "LEFT CTRL");
         CHECK(host.key_name(Action::kLeft).empty());
         host.reset_keys();
         host.set_widescreen(false);
+        host.set_smooth_pixels(false);
     }
     {
         SdlHost host(options);
         CHECK(!host.widescreen());
+        CHECK(!host.smooth_pixels());
         CHECK(host.key_name(Action::kRight).empty());
         CHECK(host.key_name(Action::kJump).empty());
     }

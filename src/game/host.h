@@ -68,6 +68,8 @@ public:
     virtual void set_fullscreen(bool) {}
     virtual bool widescreen() const { return false; } // fill the window, whatever its shape
     virtual void set_widescreen(bool) {}              // also remembers it
+    virtual bool smooth_pixels() const { return false; } // slanted edges instead of staircases
+    virtual void set_smooth_pixels(bool) {}              // also remembers it
     virtual int picture_width() const { return Screen::kWidth; } // to draw; changes with the window
 
     virtual void use_player_keys(bool /*enabled*/) {} // the keys below, in play; the original ones in menus

@@ -45,6 +45,10 @@ These keys only count in play. The menus always use the arrow keys, Enter and Es
 
 Demos replay identically at any width. When you play, shots go on to the edge of the picture. Up to 16:9, enemies wake up where they did in the original; on a wider screen, they wake up as soon as they are visible.
 
+### Smooth pixels
+
+**Smooth pixels**, in the options, redraws the staircases of the picture as slanted edges, without blurring it. It is an addition, off by default: it only changes how the picture is enlarged, not the game. The rules are those of Hyllian's xBR filter.
+
 ### Sound Blaster or PC speaker
 
 The options (**F2**, or **Start** on a gamepad), in the main menu or during play, set the music (Sound Blaster, PC speaker or off) and the sounds (Sound Blaster or PC speaker) separately. The choice is remembered. It can also be made at launch:
@@ -79,7 +83,7 @@ A single game logic serves all three episodes. What sets them apart (texts, menu
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 | builds, 12 tests passed locally, launched with the real video and audio drivers |
+| Windows x64 | builds, 13 tests passed locally, launched with the real video and audio drivers |
 | Linux x64 | builds and passes the tests that need no game files in CI; never played |
 | PortMaster AArch64 | binaries built and inspected, reproducible ZIP package; **never tried on a console** |
 

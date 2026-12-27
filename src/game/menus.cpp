@@ -395,8 +395,9 @@ void Game::options_menu(bool playing) {
             text += std::string("5FULL SCREEN: ") + (*fullscreen ? "YES" : "NO") + "\r";
             keys += 'F';
         }
-        text += std::string("5WIDESCREEN: ") + (host_.widescreen() ? "YES" : "NO") + "\r6CONTROLS\r4DONE\r";
-        keys += "WCQ";
+        text += std::string("5WIDESCREEN: ") + (host_.widescreen() ? "YES" : "NO") +
+                "\r5SMOOTH PIXELS: " + (host_.smooth_pixels() ? "YES" : "NO") + "\r6CONTROLS\r4DONE\r";
+        keys += "WPCQ";
         const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected);
         if (choice == 0) {
             continue;
@@ -421,6 +422,7 @@ void Game::options_menu(bool playing) {
         case 'T': turtle_ = !turtle_; break;
         case 'F': host_.set_fullscreen(!*fullscreen); break;
         case 'W': host_.set_widescreen(!host_.widescreen()); break;
+        case 'P': host_.set_smooth_pixels(!host_.smooth_pixels()); break;
         case 'C': controls_menu(playing); break;
         default: return;
         }

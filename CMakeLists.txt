@@ -40,6 +40,7 @@ target_compile_definitions(jill_core PUBLIC JILL_VERSION="${JILL_VERSION}")
 
 add_library(jill_game STATIC
     src/engine/screen.cpp
+    src/engine/smoother.cpp
     src/game/board.cpp
     src/game/episode.cpp
     src/game/launcher.cpp
@@ -167,6 +168,7 @@ if(JILL_BUILD_TESTS)
     jill_add_test(data tests/data_tests.cpp)
     jill_add_test(binary-reader tests/binary_reader_tests.cpp)
     jill_add_test(formats tests/formats_tests.cpp)
+    jill_add_test(smoother tests/smoother_tests.cpp)
     jill_add_test(assets tests/asset_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")
     jill_add_test(demos tests/demo_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")
     jill_add_test(audio tests/audio_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")

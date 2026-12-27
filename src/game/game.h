@@ -206,8 +206,9 @@ private:
     void fade(bool in);
     void fade_in();
     void fade_out();
-    void check_control(bool held);
-    void check_control_tick(bool held); // waits for the next clock tick first
+    // key::kMenu reads as Enter, except where it opens a menu.
+    void check_control(bool held, bool opens_menu = false);
+    void check_control_tick(bool held, bool opens_menu = false); // waits for the next clock tick first
     void play_macro(const std::string& name);
     void stop_macro();
     void read_macro();
@@ -239,7 +240,8 @@ private:
     void demo_loop();
     int menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int width, int selected = 0);
     bool ask_quit();
-    void audio_menu();
+    void options_menu();
+    int pause_menu(); // the key of the chosen command, or 0
     void text_window(int number);
     void print_text_line(Viewport& viewport, int y, const std::string& text, int line);
     void page_view(int page);

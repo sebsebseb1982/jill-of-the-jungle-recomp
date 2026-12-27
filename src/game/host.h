@@ -34,6 +34,7 @@ inline constexpr int kPageUp = 0xC9;
 inline constexpr int kPageDown = 0xD1;
 inline constexpr int kF1 = 0xBB;
 inline constexpr int kF2 = 0xBC;
+inline constexpr int kMenu = 0xC4; // F10, or Start on a controller: opens a menu, or confirms inside one
 inline constexpr int kBackspace = 8;
 inline constexpr int kEnter = 13;
 inline constexpr int kEscape = 27;
@@ -57,7 +58,10 @@ public:
     virtual bool key_pressed() = 0;
     virtual int read_key() = 0; // only after key_pressed()
     virtual HeldKeys held_keys() = 0;
-    virtual void set_text_entry(bool) {}
+    virtual void set_text_entry(bool /*enabled*/, std::size_t /*maximum*/) {} // maximum: letters accepted
+
+    virtual std::optional<bool> fullscreen() const { return std::nullopt; } // nothing when there is no choice
+    virtual void set_fullscreen(bool) {}
 
     virtual AudioSettings audio() const = 0;
     virtual void set_audio(const AudioSettings& settings) = 0; // also remembers them

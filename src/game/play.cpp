@@ -70,7 +70,7 @@ void Game::fade_out() {
 
 // ---- Controls ----------------------------------------------------------------------------------
 
-void Game::check_control(bool held) {
+void Game::check_control(bool held, bool opens_menu) {
     if (macro_playing_) {
         read_macro();
         return;
@@ -83,6 +83,9 @@ void Game::check_control(bool held) {
         const bool arrow = key_ == key::kUp || key_ == key::kDown || key_ == key::kLeft || key_ == key::kRight;
         if (arrow && held) {
             continue;
+        }
+        if (key_ == key::kMenu && !opens_menu) {
+            key_ = key::kEnter;
         }
         if (arrow) {
             dx1_ = (key_ == key::kRight) - (key_ == key::kLeft);
@@ -110,12 +113,12 @@ void Game::check_control(bool held) {
     }
 }
 
-void Game::check_control_tick(bool held) {
+void Game::check_control_tick(bool held, bool opens_menu) {
     while (host_.ticks() == control_clock_) {
         wait_tick();
     }
     control_clock_ = host_.ticks();
-    check_control(held);
+    check_control(held, opens_menu);
 }
 
 void Game::stop_macro() {
@@ -464,8 +467,15 @@ void Game::play(bool demo) {
         }
         const std::uint32_t start = host_.ticks();
         ++gamecount_;
-        check_control(true);
+        check_control(true, true);
         key_ = to_upper(key_);
+        if (key_ == key::kMenu) {
+            screen_.set_page_mode(false);
+            key_ = pause_menu(); // then handled below as if it had been typed
+            screen_.set_page_mode(true);
+            redraw_everything();
+            dx1_ = dy1_ = fire1_ = fire2_ = 0; // these answered the menu
+        }
         if (key_ != 0) {
             repeats = key_ == last_key ? repeats + 1 : 1;
             last_key = key_;
@@ -523,7 +533,7 @@ void Game::play(bool demo) {
             break;
         case key::kF2:
             screen_.set_page_mode(false);
-            audio_menu();
+            options_menu();
             screen_.set_page_mode(true);
             redraw_everything();
             key_ = 0;

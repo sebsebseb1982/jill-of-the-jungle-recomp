@@ -48,7 +48,10 @@ public:
     bool key_pressed() override;
     int read_key() override;
     HeldKeys held_keys() override;
-    void set_text_entry(bool enabled) override;
+    void set_text_entry(bool enabled, std::size_t maximum) override;
+
+    std::optional<bool> fullscreen() const override;
+    void set_fullscreen(bool enabled) override;
 
     AudioSettings audio() const override { return audio_settings_; }
     void set_audio(const AudioSettings& settings) override;
@@ -115,6 +118,7 @@ private:
     std::array<Button, 4> directions_{}; // up, down, left, right
     bool text_entry_ = false;
     std::string entry_; // letters picked with the controller
+    std::size_t entry_maximum_ = 0;
 
     std::unique_ptr<Mixer> mixer_;
     SDL_AudioDeviceID audio_device_ = 0;

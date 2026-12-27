@@ -88,6 +88,9 @@ void Game::please_wait() {
     while (host_.ticks() - start < kHold && !host_.key_pressed()) {
         wait_tick();
     }
+    if (host_.key_pressed()) { // the key that skips the title must not also act in the menu
+        host_.read_key();
+    }
 }
 
 void Game::main_menu() {
@@ -157,7 +160,8 @@ void Game::main_menu() {
         case 'O': page_view(8); break;
         case 'C': page_view(12); break;
         case 'N': page_view(99); break;
-        case key::kF2: audio_menu(); break;
+        case key::kF2:
+        case key::kMenu: options_menu(); break;
         case 'D':
             demo_loop();
             play_song(exe.text("_xintrosong"));
@@ -277,7 +281,7 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
             screen_.shape(window.inner, 0x201 + (phase >> 1), cursor_x, (kHeader + selected) * 8 + 8);
         }
         drawn = selected;
-        check_control_tick(false);
+        check_control_tick(false, timeout);
         key_ = to_upper(key_);
         const int move = dx1_ + dy1_;
         const std::uint32_t now = host_.ticks();
@@ -289,10 +293,13 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
         if (timeout && now - last_input > kIdle) {
             return key_ = 'D';
         }
-        if (timeout && key_ == key::kF2) {
+        if (timeout && (key_ == key::kF2 || key_ == key::kMenu)) {
             return key_;
         }
         if (key_ == key::kEscape) {
+            if (keys.find(static_cast<char>(key::kEscape)) != std::string::npos) {
+                return key_;
+            }
             key_ = 'Q';
         }
         if (key_ == key::kEnter || key_ == key::kSpace || fire1_ != 0) {
@@ -311,7 +318,7 @@ bool Game::ask_quit() {
 }
 
 // Not in the original, which chose its devices before starting.
-void Game::audio_menu() {
+void Game::options_menu() {
     const auto name = [](AudioDevice device) -> std::string {
         switch (device) {
         case AudioDevice::kSoundBlaster: return "SOUND BLASTER";
@@ -322,23 +329,57 @@ void Game::audio_menu() {
     int selected = 0;
     while (true) {
         AudioSettings settings = host_.audio();
-        const std::string text = "7SOUND OPTIONS\r2MUSIC:  " + name(settings.music) + "\r3SOUNDS: " + name(settings.sounds) + "\r4DONE\r";
-        switch (menu(text, "MSQ", 3, false, 0x14, 11, 10, selected)) {
+        const auto fullscreen = host_.fullscreen();
+        std::string text = "7OPTIONS\r2MUSIC:  " + name(settings.music) + "\r3SOUNDS: " + name(settings.sounds) +
+                           "\r3MUTE SOUNDS: " + (sound_on_ ? "NO" : "YES") + "\r5SPEED: " + (turtle_ ? "SLOW" : "NORMAL") + "\r";
+        std::string keys = "MSNT";
+        if (fullscreen) {
+            text += std::string("5FULL SCREEN: ") + (*fullscreen ? "YES" : "NO") + "\r";
+            keys += 'F';
+        }
+        text += "4DONE\r";
+        keys += 'Q';
+        const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected);
+        selected = static_cast<int>(keys.find(static_cast<char>(choice)));
+        switch (choice) {
         case 'M':
-            selected = 0;
             settings.music = settings.music == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker
                              : settings.music == AudioDevice::kSpeaker    ? AudioDevice::kNone
                                                                           : AudioDevice::kSoundBlaster;
             host_.set_audio(settings);
             break;
         case 'S':
-            selected = 1;
             settings.sounds = settings.sounds == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker : AudioDevice::kSoundBlaster;
             host_.set_audio(settings);
             sound(1, 0x16);
             break;
+        case 'N':
+            sound_on_ = !sound_on_;
+            host_.enable_sound(sound_on_);
+            break;
+        case 'T': turtle_ = !turtle_; break;
+        case 'F': host_.set_fullscreen(!*fullscreen); break;
         default: return;
         }
+    }
+}
+
+// Not in the original: gives every command of the game to a controller.
+int Game::pause_menu() {
+    std::string text = "7PAUSE\r2CONTINUE\r3SAVE\r3RESTORE\r5OPTIONS\r5HELP\r";
+    std::string keys = "\x1BSROH";
+    if (obj(0).kind == kPlayer && obj(0).state == kStand && count_inventory(kItemBag) != 0) {
+        text += "6DROP THE BAG\r";
+        keys += 'B';
+    }
+    text += "4QUIT\r";
+    keys += 'Q';
+    switch (const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 13, 7)) {
+    case key::kEscape: return 0;
+    case 'O': return key::kF2;
+    case 'H': return key::kF1;
+    case 'B': return key::kSpace;
+    default: return choice;
     }
 }
 
@@ -644,7 +685,7 @@ void Game::save_game() {
 void Game::input_text(Viewport& viewport, int x, int y, int font, std::string& text, std::size_t maximum) {
     const int step = font == 1 ? 8 : 6;
     bool untouched = true;
-    host_.set_text_entry(true);
+    host_.set_text_entry(true, maximum);
     screen_.print(viewport, x, y, font, text);
     do {
         const int end = x + width(text, step);
@@ -672,7 +713,7 @@ void Game::input_text(Viewport& viewport, int x, int y, int font, std::string& t
         }
         untouched = false;
     } while (key_ != key::kEnter && key_ != key::kEscape);
-    host_.set_text_entry(false);
+    host_.set_text_entry(false, 0);
     fire1off_ = 1;
 }
 

@@ -26,6 +26,9 @@ public:
         HeadlessHost::play_speaker(steps);
         tunes.emplace_back(steps.begin(), steps.end());
     }
+    std::optional<bool> fullscreen() const override { return full; }
+    void set_fullscreen(bool enabled) override { full = enabled; }
+    std::optional<bool> full;
     std::vector<std::vector<jill::SpeakerStep>> tunes;
     std::uint32_t right_from = 0;
     std::uint32_t right_to = 0;
@@ -152,6 +155,109 @@ void test_sound_options(const jill::Episode& episode) {
     CHECK(host.speaker_sounds > 0);
 }
 
+// The menu of the Start button reaches every command, and stops the game meanwhile.
+void test_pause_menu(const jill::Episode& episode) {
+    using namespace jill;
+    ScriptedHost host;
+    host.limit = 3000;
+    host.full = false;
+    host.type_at(20, key::kMenu); // skips the title, and nothing more
+    host.type_at(100, key::kMenu); // options, in the main menu
+    host.type_at(110, 'M');
+    host.type_at(120, 'F');
+    host.type_at(130, key::kEscape);
+    host.type_at(150, 'P');
+    host.type_at(250, key::kMenu);
+    host.type_at(280, key::kMenu); // confirms the first entry: continue
+    host.type_at(300, key::kMenu);
+    host.type_at(305, key::kDown);
+    host.type_at(310, key::kMenu); // save
+    type_text(host, 320, "\rABC\r");
+    host.type_at(340, key::kMenu);
+    host.type_at(350, 'O');
+    host.type_at(360, 'N');
+    host.type_at(370, 'T');
+    host.type_at(380, 'Q');
+    host.type_at(480, key::kMenu);
+    host.type_at(490, 'H');
+    host.type_at(510, key::kEscape);
+    host.type_at(530, key::kMenu);
+    host.type_at(540, 'R');
+    host.type_at(550, key::kEnter);
+    host.type_at(580, key::kMenu);
+    host.type_at(585, key::kEscape); // continue
+    host.type_at(600, key::kMenu);
+    host.type_at(610, 'Q');
+    host.type_at(620, 'Y');
+    host.type_at(650, key::kEscape);
+    int before = 0;
+    int paused = 0;
+    int slow = 0;
+    int last_tick = 0;
+    Game game(episode, host);
+    game.on_tick = [&](const Game&) {
+        before += host.clock >= 200 && host.clock < 225;
+        paused += host.clock > 252 && host.clock < 280;
+        slow += host.clock >= 400 && host.clock < 450;
+        last_tick = static_cast<int>(host.clock);
+    };
+    game.run();
+    CHECK(host.keys.empty());
+    CHECK(host.clock < host.limit);
+    CHECK(host.settings.music == AudioDevice::kSpeaker);
+    CHECK(host.full == true);
+    CHECK(!host.sound_enabled);
+    CHECK(before == 25);
+    CHECK(paused == 0);
+    CHECK(slow == 25);
+    CHECK(last_tick >= 600);
+    CHECK(host.files.contains(std::string(episode.exe().text("_savepfx")) + ".0"));
+}
+
+// The bag of coins has no button of its own: the menu offers it to whoever carries one.
+void test_drop_bag(const jill::Episode& episode) {
+    using namespace jill;
+    const std::string number = std::to_string(episode.number());
+    const auto level = episode.load("1.jn" + number);
+    CHECK(level.has_value());
+    Board board = parse_board(*level);
+    const auto bags = [](const Game& game) {
+        int count = 0;
+        for (int i = 0; i < game.object_count(); ++i) {
+            count += game.object(i).kind == kToken && game.object(i).counter == kItemBag;
+        }
+        return count;
+    };
+    for (const bool carried : {false, true}) {
+        board.player.health = 8;
+        board.player.inventory_count = carried ? 1 : 0;
+        board.player.inventory[0] = kItemBag;
+        ScriptedHost host;
+        host.limit = 400;
+        Configuration configuration;
+        configuration.slot_names[0] = "TEST";
+        host.files["jill" + number + ".cfg"] = serialize_configuration(configuration);
+        host.files[std::string(episode.exe().text("_savepfx")) + ".0"] = serialize_board(board);
+        host.type_at(100, 'R');
+        host.type_at(110, key::kEnter);
+        host.type_at(200, key::kMenu);
+        host.type_at(210, 'B');
+        host.type_at(220, key::kEscape); // for the menu without the bag
+        int before = -1;
+        int after = -1;
+        Game game(episode, host);
+        game.on_tick = [&](const Game& state) {
+            (host.clock < 200 ? before : after) = bags(state);
+        };
+        try {
+            game.run();
+        } catch (const QuitRequested&) { // the script ends inside the level
+        }
+        CHECK(before >= 0);
+        CHECK(after == before + (carried ? 1 : 0));
+    }
+}
+
 // Entering a level plays sound 5, or on the PC speaker a tune that depends on the level.
 void test_checkpoint_tune(const jill::Episode& episode) {
     using namespace jill;
@@ -222,6 +328,8 @@ int main(int argc, char** argv) {
             test_save_and_restore(episode);
             test_menu_pages(episode);
             test_sound_options(episode);
+            test_pause_menu(episode);
+            test_drop_bag(episode);
             test_checkpoint_tune(episode);
             test_episode_chooser(episode, report);
             std::cout << "Episode " << status.number << ": sessions passed\n";

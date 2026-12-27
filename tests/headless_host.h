@@ -42,7 +42,7 @@ public:
         last_sound = samples.size();
     }
     bool sound_playing() override { return false; }
-    void enable_sound(bool) override {}
+    void enable_sound(bool enabled) override { sound_enabled = enabled; }
     void play_song(std::span<const std::byte>) override { ++songs; }
     bool song_playing() override { return songs != 0; }
     std::optional<std::vector<std::byte>> load_user_file(const std::string& name) override {
@@ -64,6 +64,7 @@ public:
     jill::Palette last_palette{};
     int presented = 0;
     jill::AudioSettings settings;
+    bool sound_enabled = true;
     int sounds = 0;
     int speaker_sounds = 0;
     int songs = 0;

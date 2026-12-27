@@ -60,6 +60,7 @@ int extended_key(SDL_Keycode code) {
     case SDLK_PAGEDOWN: return key::kPageDown;
     case SDLK_F1: return key::kF1;
     case SDLK_F2: return key::kF2;
+    case SDLK_F10: return key::kMenu;
     case SDLK_BACKSPACE: return key::kBackspace;
     case SDLK_RETURN:
     case SDLK_KP_ENTER: return key::kEnter;
@@ -210,6 +211,15 @@ void SdlHost::redraw() {
     SDL_RenderPresent(renderer_.get());
 }
 
+// Started with --fullscreen, as on a handheld, the game stays so and does not offer the choice.
+std::optional<bool> SdlHost::fullscreen() const { return options_.fullscreen ? std::nullopt : std::optional(fullscreen_); }
+
+void SdlHost::set_fullscreen(bool enabled) {
+    fullscreen_ = enabled;
+    SDL_SetWindowFullscreen(window_.get(), enabled ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_ShowCursor(enabled ? SDL_DISABLE : SDL_ENABLE);
+}
+
 // ---- Time --------------------------------------------------------------------------------------
 
 double SdlHost::seconds() const {
@@ -271,9 +281,7 @@ void SdlHost::on_key(const SDL_KeyboardEvent& event) {
     const SDL_Keycode code = event.keysym.sym;
     if (code == SDLK_F11 || (code == SDLK_RETURN && (event.keysym.mod & KMOD_ALT) != 0)) {
         if (event.repeat == 0) {
-            fullscreen_ = !fullscreen_;
-            SDL_SetWindowFullscreen(window_.get(), fullscreen_ ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-            SDL_ShowCursor(fullscreen_ ? SDL_DISABLE : SDL_ENABLE);
+            set_fullscreen(!fullscreen_);
         }
         return;
     }
@@ -307,7 +315,10 @@ void SdlHost::on_text(const char* text) {
 
 void SdlHost::on_button(int button) {
     if (text_entry_) {
-        on_entry_button(button);
+        // update_directions already handles the pad, with the stick and the repetition.
+        if (button < SDL_CONTROLLER_BUTTON_DPAD_UP || button > SDL_CONTROLLER_BUTTON_DPAD_RIGHT) {
+            on_entry_button(button);
+        }
         return;
     }
     switch (button) {
@@ -315,10 +326,8 @@ void SdlHost::on_button(int button) {
     case SDL_CONTROLLER_BUTTON_B:
     case SDL_CONTROLLER_BUTTON_X: tapped_.alt = true; break;
     case SDL_CONTROLLER_BUTTON_Y: keys_.push_back(key::kF1); break;
-    case SDL_CONTROLLER_BUTTON_START: keys_.push_back(key::kEnter); break;
+    case SDL_CONTROLLER_BUTTON_START: keys_.push_back(key::kMenu); break;
     case SDL_CONTROLLER_BUTTON_BACK: keys_.push_back(key::kEscape); break;
-    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: keys_.push_back('S'); break;
-    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: keys_.push_back('R'); break;
     case SDL_CONTROLLER_BUTTON_LEFTSTICK:
     case SDL_CONTROLLER_BUTTON_RIGHTSTICK: keys_.push_back(key::kF2); break;
     default: break;
@@ -343,6 +352,9 @@ void SdlHost::on_entry_button(int button) {
         break;
     }
     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+        if (entry_.size() >= entry_maximum_) { // the game would refuse it too
+            break;
+        }
         entry_ += kLetters[0];
         keys_.push_back(static_cast<unsigned char>(kLetters[0]));
         break;
@@ -428,8 +440,9 @@ HeldKeys SdlHost::held_keys() {
     return keys;
 }
 
-void SdlHost::set_text_entry(bool enabled) {
+void SdlHost::set_text_entry(bool enabled, std::size_t maximum) {
     text_entry_ = enabled;
+    entry_maximum_ = maximum;
     entry_.clear();
 }
 

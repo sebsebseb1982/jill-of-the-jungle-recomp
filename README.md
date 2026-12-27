@@ -19,19 +19,23 @@ Checksums are in `SHA256SUMS`. The PortMaster package is not published until it 
 | Move, climb, look | arrow keys or numeric keypad | D-pad or left stick |
 | Jump | Shift | A |
 | Throw, shoot | Alt or Ctrl | B or X |
-| Drop the bag of coins | Space | — |
+| Game menu | F10 | Start |
+| Drop the bag of coins | Space | game menu |
 | Help | F1 | Y |
-| Sound options | F2 | click a stick |
-| Save / restore | S / R | LB / RB |
-| Mute sounds, slow down, pause | N, T, P | — |
-| Confirm / quit | Enter / Esc | Start / Back |
-| Full screen | Alt+Enter or F11 | — |
+| Options | F2 | game menu, or click a stick |
+| Save / restore | S / R | game menu |
+| Mute sounds, slow down | N, T | game menu, then Options |
+| Pause | P | Start |
+| Confirm / quit | Enter / Esc | A or Start / Back |
+| Full screen | Alt+Enter or F11 | game menu, then Options |
+
+**Start** opens the game menu during play: continue, save, restore, options, help, quit, and drop the bag when Jill carries one. In the main menu, it opens the options. In every other menu, it confirms. Full screen is not offered when the game was started with `--fullscreen`.
 
 On a gamepad, saved games are named with the D-pad: up and down change the letter, right adds one, left removes it.
 
 ### Sound Blaster or PC speaker
 
-The **F2** key, in the main menu or during play, sets the music (Sound Blaster, PC speaker or off) and the sounds (Sound Blaster or PC speaker) separately. The choice is remembered. It can also be made at launch:
+The options (**F2**, or **Start** on a gamepad), in the main menu or during play, set the music (Sound Blaster, PC speaker or off) and the sounds (Sound Blaster or PC speaker) separately. The choice is remembered. It can also be made at launch:
 
 ```sh
 jill-recomp --music speaker --sounds soundblaster

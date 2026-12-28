@@ -47,6 +47,12 @@ music is an addition of this port.
 
 Saved games, scores and settings are kept in `ports/jill-of-the-jungle/conf/`.
 
+## Updates
+
+If you agree, the game looks for a new version on GitHub when it starts, and can
+install it over Wi-Fi. `data/` and `conf/` are never touched. The launcher
+`Jill of the Jungle.sh` is not updated. If the search fails, `log.txt` says why.
+
 ## Build
 
 From the root of the source tree, with Python 3.10 or newer and CMake:

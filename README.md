@@ -65,7 +65,7 @@ At its first start, the game asks whether it may look for a new version each tim
 
 **Updates**, in the options of the main menu, changes your answer or looks for a new version at once. `--offline` prevents any access to the network.
 
-If the game cannot write in its own directory, it offers the web page of the new version instead. Linux needs `libcurl`, which most distributions have. Versions built from source and the PortMaster version do not update themselves.
+If the game cannot write in its own directory, it offers the web page of the new version instead. Linux needs `libcurl`, which most distributions have. Versions built from source do not update themselves. On a handheld, updates need Wi-Fi and the `libcurl` of the system, and the launcher `Jill of the Jungle.sh` is not replaced.
 
 ### Saved games
 

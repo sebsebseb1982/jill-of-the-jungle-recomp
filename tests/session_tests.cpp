@@ -167,6 +167,31 @@ void test_sound_options(const jill::Episode& episode) {
     CHECK(host.speaker_sounds > 0);
 }
 
+// Left and right change a volume and stop at its ends; they still move the cursor on the other lines.
+void test_volume_options(const jill::Episode& episode) {
+    using namespace jill;
+    ScriptedHost host;
+    host.limit = 3000;
+    auto type = [&, tick = 100U](std::initializer_list<int> keys) mutable {
+        for (const int key : keys) {
+            host.type_at(tick, key);
+            tick += 5;
+        }
+    };
+    type({key::kF2, key::kDown, key::kRight, key::kLeft, key::kLeft, key::kLeft});                // music: 70
+    type({key::kDown, key::kRight, key::kLeft, key::kEnter, key::kEnter, key::kEnter, key::kLeft}); // sounds: 90, 100, 0, 10... then 0
+    type({key::kLeft, 'S', 'S', 'Q', 'Q'}); // to the speaker and back
+    Game game(episode, host);
+    game.run();
+    CHECK(host.keys.empty());
+    CHECK(host.settings.music_volume == 70);
+    CHECK(host.settings.sound_volume == 0);
+    CHECK(host.settings.music == AudioDevice::kSoundBlaster);
+    CHECK(host.settings.sounds == AudioDevice::kSoundBlaster);
+    CHECK(host.sounds == 7); // each change of the sounds is heard, on the device just chosen
+    CHECK(host.speaker_sounds == 1);
+}
+
 // The width of the picture changes at once, in the main menu and in play, without moving Jill.
 void test_widescreen(const jill::Episode& episode) {
     using namespace jill;
@@ -665,6 +690,7 @@ int main(int argc, char** argv) {
             test_save_and_restore(episode);
             test_menu_pages(episode);
             test_sound_options(episode);
+            test_volume_options(episode);
             test_widescreen(episode);
             test_controls_menu(episode);
             test_resizing(episode);

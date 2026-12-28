@@ -4,6 +4,7 @@
 #include "platform/sdl_host.h"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -162,11 +163,14 @@ int main(int, char**) {
         test_pictures(host);
         host.set_widescreen(true);
         host.set_smooth_pixels(true);
+        CHECK(host.audio() == AudioSettings{});
+        host.set_audio({AudioDevice::kSpeaker, AudioDevice::kSoundBlaster, 70, 0});
     }
     {
         SdlHost host(options); // everything was remembered
         CHECK(host.widescreen());
         CHECK(host.smooth_pixels());
+        CHECK(host.audio() == (AudioSettings{AudioDevice::kSpeaker, AudioDevice::kSoundBlaster, 70, 0}));
         CHECK(host.key_name(Action::kRight) == "A");
         CHECK(host.key_name(Action::kJump) == "LEFT CTRL");
         CHECK(host.key_name(Action::kLeft).empty());
@@ -181,6 +185,8 @@ int main(int, char**) {
         CHECK(host.key_name(Action::kRight).empty());
         CHECK(host.key_name(Action::kJump).empty());
     }
+    std::ofstream(settings) << "music_volume=900\nsound_volume=loud\n"; // written by hand, badly
+    CHECK(SdlHost(options).audio() == AudioSettings{});
     std::filesystem::remove(settings);
     std::cout << "Keys and settings passed\n";
     return 0;

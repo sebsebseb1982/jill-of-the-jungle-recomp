@@ -48,6 +48,14 @@ void press(HeldKeys& keys, Action action) {
     }
 }
 
+// Leaves the volume as it is when the file does not give a number.
+void read_volume(std::string_view value, int& volume) {
+    int percent = 0;
+    if (std::from_chars(value.data(), value.data() + value.size(), percent).ec == std::errc{}) {
+        volume = std::clamp(percent, 0, AudioSettings::kFullVolume);
+    }
+}
+
 // A wide window has the shape of the screen, and the original one that of the monitors of its time.
 int window_width(int height, bool wide, int display) {
     SDL_DisplayMode mode{};
@@ -756,6 +764,14 @@ void SdlHost::load_settings() {
             smooth_pixels_ = value == "yes";
             continue;
         }
+        if (name == "music_volume") {
+            read_volume(value, audio_settings_.music_volume);
+            continue;
+        }
+        if (name == "sound_volume") {
+            read_volume(value, audio_settings_.sound_volume);
+            continue;
+        }
         if (const auto setting = std::find(kKeySettings.begin(), kKeySettings.end(), name); setting != kKeySettings.end()) {
             int code = 0;
             std::from_chars(value.data(), value.data() + value.size(), code);
@@ -780,7 +796,8 @@ void SdlHost::load_settings() {
 
 void SdlHost::save_settings() {
     std::string text = std::string("music=") + audio_device_name(audio_settings_.music) + "\nsounds=" +
-                       audio_device_name(audio_settings_.sounds) + "\nwidescreen=" +
+                       audio_device_name(audio_settings_.sounds) + "\nmusic_volume=" + std::to_string(audio_settings_.music_volume) +
+                       "\nsound_volume=" + std::to_string(audio_settings_.sound_volume) + "\nwidescreen=" +
                        (widescreen_ ? "yes" : "no") + "\nsmooth_pixels=" + (smooth_pixels_ ? "yes" : "no") + "\n";
     if (automatic_updates_) {
         text += std::string("automatic_updates=") + (*automatic_updates_ ? "yes" : "no") + "\n";

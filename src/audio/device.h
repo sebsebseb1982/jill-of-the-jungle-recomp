@@ -9,8 +9,11 @@ enum class AudioDevice : std::uint8_t { kSoundBlaster, kSpeaker, kNone };
 // The original used the Sound Blaster for both, or the speaker for sounds only. Music on the speaker
 // is an addition of this port.
 struct AudioSettings {
+    static constexpr int kFullVolume = 100; // percent; the balance of the original
     AudioDevice music = AudioDevice::kSoundBlaster;
     AudioDevice sounds = AudioDevice::kSoundBlaster; // never kNone: N turns sounds off
+    int music_volume = kFullVolume; // these too are an addition
+    int sound_volume = kFullVolume;
     bool operator==(const AudioSettings&) const = default;
 };
 

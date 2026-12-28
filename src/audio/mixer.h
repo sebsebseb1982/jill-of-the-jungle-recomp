@@ -58,6 +58,8 @@ private:
     std::unique_ptr<CmfPlayer> player_;
     std::optional<CmfSong> song_;
     AudioSettings devices_;
+    double music_gain_ = 1;
+    double sound_gain_ = 1;
     double music_step_ = 0;
     double music_phase_ = 0;
     std::vector<std::uint8_t> sound_;

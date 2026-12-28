@@ -36,8 +36,9 @@ The DOS programs are read as data and are never executed.
 | Select | Quit, leave a menu |
 | Stick click (L3 / R3) | Options |
 
-In the main menu, Start opens the options: music, sounds, mute, speed,
-widescreen, smooth pixels and keyboard controls. In other menus, it confirms. When Jill carries the bag of coins, the game menu also
+In the main menu, Start opens the options: music, sounds, their volumes, mute,
+speed, widescreen, smooth pixels and keyboard controls. On a volume, left and
+right change it. In other menus, it confirms. When Jill carries the bag of coins, the game menu also
 offers to drop it.
 
 To name a saved game: up and down change the letter, right adds one, left

@@ -328,9 +328,13 @@ void Game::draw_menu(const std::string& text, int text_x, Window& window, int he
 }
 
 int Game::menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int columns,
-               int selected, int header) {
+               int selected, int header, std::string_view sliders) {
     constexpr std::uint32_t kIdle = 300;
-    Window window = Screen::make_window(x + margin_ / 8, 0x40, columns, count_lines(text) / 2 + 1, 0, 0, 2);
+    constexpr int kTop = 0x40;
+    constexpr int kBottom = 0xB0; // of the picture of the game: a long menu starts higher
+    const int rows = count_lines(text) / 2 + 1;
+    Window window = Screen::make_window(x + margin_ / 8, std::min(kTop, kBottom - (rows + 1) * 16), columns, rows, 0, 0, 2);
+    slide_ = 0;
     std::uint32_t last_input = host_.ticks();
     draw_menu(text, text_x, window, header);
 
@@ -351,6 +355,13 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
             return key_ = 0;
         }
         key_ = to_upper(key_);
+        if (dx1_ != 0 && !sliders.empty()) {
+            const char current = keys.at(static_cast<std::size_t>(selected));
+            if (sliders.find(current) != std::string_view::npos) {
+                slide_ = dx1_;
+                return key_ = static_cast<unsigned char>(current);
+            }
+        }
         const int move = dx1_ + dy1_;
         const std::uint32_t now = host_.ticks();
         if (move != 0 && now - last_move > 1) {
@@ -394,6 +405,13 @@ void Game::options_menu(bool playing) {
         default: return "OFF";
         }
     };
+    constexpr int kSample = 1; // to hear the choice; 0x16, that of the menus, only exists for the speaker
+    // Left and right stop at the ends; choosing the line, which only goes up, starts again from silence.
+    const auto change_volume = [this](int& volume) {
+        constexpr int kStep = 10;
+        constexpr int kFull = AudioSettings::kFullVolume;
+        volume = slide_ == 0 && volume >= kFull ? 0 : std::clamp(volume + (slide_ < 0 ? -kStep : kStep), 0, kFull);
+    };
     int selected = 0;
     while (true) {
         if (resized()) {
@@ -401,9 +419,10 @@ void Game::options_menu(bool playing) {
         }
         AudioSettings settings = host_.audio();
         const auto fullscreen = host_.fullscreen();
-        std::string text = "7OPTIONS\r2MUSIC:  " + name(settings.music) + "\r3SOUNDS: " + name(settings.sounds) +
-                           "\r3MUTE SOUNDS: " + (sound_on_ ? "NO" : "YES") + "\r5SPEED: " + (turtle_ ? "SLOW" : "NORMAL") + "\r";
-        std::string keys = "MSNT";
+        std::string text = "7OPTIONS\r2MUSIC:  " + name(settings.music) + "\r2MUSIC VOLUME: " + std::to_string(settings.music_volume) +
+                           "%\r3SOUNDS: " + name(settings.sounds) + "\r3SOUND VOLUME: " + std::to_string(settings.sound_volume) +
+                           "%\r3MUTE SOUNDS: " + (sound_on_ ? "NO" : "YES") + "\r5SPEED: " + (turtle_ ? "SLOW" : "NORMAL") + "\r";
+        std::string keys = "MVSENT";
         if (fullscreen) {
             text += std::string("5FULL SCREEN: ") + (*fullscreen ? "YES" : "NO") + "\r";
             keys += 'F';
@@ -417,12 +436,21 @@ void Game::options_menu(bool playing) {
         }
         text += "4DONE\r";
         keys += 'Q';
-        const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected);
+        const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected, 1, "VE");
         if (choice == 0) {
             continue;
         }
         selected = static_cast<int>(keys.find(static_cast<char>(choice)));
         switch (choice) {
+        case 'V':
+            change_volume(settings.music_volume);
+            host_.set_audio(settings);
+            break;
+        case 'E':
+            change_volume(settings.sound_volume);
+            host_.set_audio(settings);
+            sound(1, kSample);
+            break;
         case 'M':
             settings.music = settings.music == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker
                              : settings.music == AudioDevice::kSpeaker    ? AudioDevice::kNone
@@ -432,7 +460,7 @@ void Game::options_menu(bool playing) {
         case 'S':
             settings.sounds = settings.sounds == AudioDevice::kSoundBlaster ? AudioDevice::kSpeaker : AudioDevice::kSoundBlaster;
             host_.set_audio(settings);
-            sound(1, 0x16);
+            sound(1, kSample);
             break;
         case 'N':
             sound_on_ = !sound_on_;
@@ -490,6 +518,7 @@ void Game::controls_menu(bool playing) {
     constexpr int kX = 11;
     constexpr int kColumns = 10;
     constexpr std::size_t kNameRoom = 14;
+    change_width(playing); // removes the larger menu that led here
     int selected = 0;
     while (true) {
         if (resized()) {

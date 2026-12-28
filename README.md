@@ -25,6 +25,7 @@ Checksums are in `SHA256SUMS`.
 | Help | F1 | Y |
 | Options | F2 | game menu, or click a stick |
 | Save / restore | S / R | game menu |
+| Music and sound volume | F2, then left / right | game menu, then Options |
 | Mute sounds, slow down | N, T | game menu, then Options |
 | Pause | P | Start |
 | Confirm / quit | Enter / Esc | A or Start / Back |
@@ -59,6 +60,10 @@ jill-recomp --music speaker --sounds soundblaster
 ```
 
 The PC speaker sounds are those of the original game, including the tune specific to each level. **PC speaker music is an addition**: without a Sound Blaster, the original game had no music. It is played as arpeggios from the same scores.
+
+### Volume
+
+**Music volume** and **Sound volume**, in the options, are set separately, from 0 to 100% in steps of 10: put the cursor on the line, then press left or right. Enter, or A on a gamepad, also raises the volume, and goes back to 0 after 100%. Both are additions, remembered from one game to the next; 100%, the default, is the balance of the original.
 
 ### Updates
 

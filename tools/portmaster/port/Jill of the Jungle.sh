@@ -1,6 +1,6 @@
 #!/bin/bash
 # PORTMASTER WIP: jill-of-the-jungle-wip.zip, Jill of the Jungle.sh
-# Engine reconstruction; original game data is required. Not console-tested.
+# Engine reconstruction; original game data is required. Experimental.
 
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 

@@ -87,8 +87,8 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # Builds and checks the WIP package without uploading it: it must not be
-  # distributed before it has been tried on a console.
+  # The package is experimental. Handhelds update themselves from it: see
+  # docs/RELEASING.md before changing its name or its layout.
   portmaster-aarch64:
     runs-on: ubuntu-22.04
     steps:
@@ -102,6 +102,13 @@ jobs:
       - name: Cross-build
         run: python tools/portmaster/build.py --version "$VERSION"
       - name: Package
-        run: python tools/portmaster/package.py --allow-wip
+        run: |
+          python tools/portmaster/package.py --allow-wip
+          mv dist/jill-of-the-jungle-wip.zip "dist/jill-of-the-jungle-${VERSION}-portmaster-aarch64.zip"
       - name: Test
         run: python tests/test_portmaster.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: package-portmaster-aarch64
+          path: dist/*.zip
+          if-no-files-found: error

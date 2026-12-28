@@ -3,7 +3,7 @@
   <game>
     <path>./Jill of the Jungle.sh</path>
     <name>Jill of the Jungle (experimental)</name>
-    <desc>Engine reconstruction of the three episodes; requires your own original game data. Not tested on a console.</desc>
+    <desc>Engine reconstruction of the three episodes; requires your own original game data. Experimental.</desc>
     <genre>Platform</genre>
   </game>
 </gameList>

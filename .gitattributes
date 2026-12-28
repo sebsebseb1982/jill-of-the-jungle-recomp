@@ -3,3 +3,5 @@
 .githooks/* text eol=lf
 tools/portmaster/port/* text eol=lf
 licenses/* text eol=lf
+# After the rules above: a picture is never text
+*.png binary

@@ -248,6 +248,49 @@ void test_speaker() {
     CHECK(loudness(buffer) > 100);
 }
 
+// Each volume only acts on its own half of the mix, whatever the device.
+void test_volumes() {
+    using jill::AudioDevice;
+    using jill::AudioSettings;
+    auto song = make_song({0, 0x90, 69, 127, 127, 0x80, 69, 0, 1, 0xFF, 0x2F, 0});
+    song[0x28 + 1] = std::byte{0x21}; // a carrier that attacks at once and holds
+    song[0x28 + 5] = std::byte{0xF0};
+    song[0x28 + 7] = std::byte{0x0F};
+    const auto level = [&](const AudioSettings& settings, bool music, bool sound) {
+        jill::Mixer mixer(48000);
+        std::vector<std::int16_t> buffer(2 * 4800);
+        mixer.set_devices(settings);
+        if (music) {
+            mixer.play_song(song);
+        }
+        mixer.render(buffer);
+        if (sound && settings.sounds == AudioDevice::kSpeaker) {
+            mixer.play_speaker(std::vector<jill::SpeakerStep>{{1000, 1000}});
+        } else if (sound) {
+            std::vector<std::uint8_t> samples(2000);
+            for (std::size_t i = 0; i < samples.size(); ++i) {
+                samples[i] = (i / 8) % 2 != 0 ? 228 : 28;
+            }
+            mixer.play_sound(samples);
+        }
+        mixer.render(buffer);
+        return loudness(buffer);
+    };
+    for (const auto device : {AudioDevice::kSoundBlaster, AudioDevice::kSpeaker}) {
+        const double music = level({device, device}, true, false);
+        const double sound = level({device, device}, false, true);
+        CHECK(music > 100 && sound > 100);
+        CHECK(std::abs(level({device, device, 50, 100}, true, false) / music - 0.25) < 0.01);
+        CHECK(std::abs(level({device, device, 100, 50}, false, true) / sound - 0.25) < 0.01);
+        CHECK(level({device, device, 0, 100}, true, false) < 2);
+        CHECK(level({device, device, 100, 0}, false, true) < 2);
+        CHECK(std::abs(level({device, device, 100, 0}, true, false) / music - 1) < 0.01);
+        CHECK(std::abs(level({device, device, 0, 100}, false, true) / sound - 1) < 0.01);
+        // A silent effect leaves the speaker to the music.
+        CHECK(std::abs(level({device, device, 100, 0}, true, true) / music - 1) < 0.01);
+    }
+}
+
 void test_speaker_macros(const jill::Episode& episode) {
     int macros = 0;
     for (const auto& macro : episode.sounds().sequences) {
@@ -320,6 +363,7 @@ int main(int argc, char** argv) {
     test_garbage();
     test_mixer();
     test_speaker();
+    test_volumes();
     test_songs(argc > 1 ? argv[1] : "data");
     return 0;
 }

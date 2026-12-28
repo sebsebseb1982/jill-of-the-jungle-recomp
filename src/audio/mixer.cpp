@@ -17,6 +17,12 @@ constexpr double kSoundGain = 160; // 8-bit samples against the output of the FM
 constexpr double kEffectGain = 6000;
 constexpr double kMelodyGain = 3500;
 
+// Squared, so that equal steps of the volume sound about equal.
+double volume_gain(int percent) {
+    const double level = std::clamp(percent, 0, AudioSettings::kFullVolume) / static_cast<double>(AudioSettings::kFullVolume);
+    return level * level;
+}
+
 } // namespace
 
 Mixer::Mixer(int rate)
@@ -44,6 +50,8 @@ double Mixer::music_rate(int ticks_per_second, AudioDevice sounds) {
 
 void Mixer::set_devices(const AudioSettings& settings) {
     const AudioSettings previous = std::exchange(devices_, settings);
+    music_gain_ = volume_gain(settings.music_volume);
+    sound_gain_ = volume_gain(settings.sound_volume);
     if (previous.sounds != settings.sounds) {
         sound_.clear();
         sound_position_ = 0;
@@ -140,9 +148,11 @@ double Mixer::next_speaker() {
                 effect_tick();
             }
         }
-        return effect_speaker_.next() * kEffectGain; // an effect takes the speaker from the music
+        if (sound_gain_ > 0) {
+            return effect_speaker_.next() * kEffectGain * sound_gain_; // an effect takes the speaker from the music
+        }
     }
-    return devices_.music == AudioDevice::kSpeaker ? music_speaker_.next() * kMelodyGain : 0;
+    return devices_.music == AudioDevice::kSpeaker ? music_speaker_.next() * kMelodyGain * music_gain_ : 0;
 }
 
 double Mixer::next_sample() {
@@ -154,7 +164,7 @@ double Mixer::next_sample() {
     const double here = sound_[index] - kSoundCenter;
     const double next = index + 1 < sound_.size() ? sound_[index + 1] - kSoundCenter : 0;
     sound_position_ += kSoundRate / rate_;
-    return (here + (next - here) * fraction) * kSoundGain;
+    return (here + (next - here) * fraction) * kSoundGain * sound_gain_;
 }
 
 void Mixer::render(std::span<std::int16_t> interleaved) {
@@ -173,7 +183,7 @@ void Mixer::render(std::span<std::int16_t> interleaved) {
         }
         const double sound = next_sample() + next_speaker();
         for (std::size_t side = 0; side < 2; ++side) {
-            interleaved[i + side] = static_cast<std::int16_t>(std::clamp(std::lround(music[side] + sound), -32768L, 32767L));
+            interleaved[i + side] = static_cast<std::int16_t>(std::clamp(std::lround(music[side] * music_gain_ + sound), -32768L, 32767L));
         }
     }
 }

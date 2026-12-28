@@ -250,9 +250,10 @@ private:
     void main_menu();
     void demo_loop();
     void draw_menu(const std::string& text, int text_x, Window& window, int header = 1);
-    // header: lines above the choices. Returns 0 when the caller has to draw everything again.
+    // header: lines above the choices. sliders: keys of the choices that left and right change, see slide_.
+    // Returns 0 when the caller has to draw everything again.
     int menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int width, int selected = 0,
-             int header = 1);
+             int header = 1, std::string_view sliders = {});
     bool ask_quit();
     void draw_main_screen();
     void options_menu(bool playing);
@@ -298,6 +299,7 @@ private:
     int margin_ = 0;
     std::optional<UpdateChecker::State> shown_state_; // in the current menu, which ends when it changes
     int interrupted_at_ = 0;                          // the choice of the last menu that ended so
+    int slide_ = 0; // how the last menu ended: -1 by left, 1 by right, 0 by a plain choice
     Viewport& gamevp_ = window_.inner;
     Viewport& cmdvp_ = window_.top;
     Viewport& statvp_ = window_.bottom;

@@ -5,8 +5,8 @@ An experimental AArch64 port of the three episodes of *Jill of the Jungle*
 game is playable on a PC. This package starts on a console with muOS, but **no
 full trial has been reported yet**.
 
-No original code, DOS executable, level, artwork, screenshot, cover, music, or
-other game data is included. The device must provide SDL2 and glibc 2.28 or
+Apart from the screenshots of its cover, no original code, DOS executable, level,
+artwork, music, or other game data is included. The device must provide SDL2 and glibc 2.28 or
 newer.
 
 ## Install
@@ -53,6 +53,18 @@ Saved games, scores and settings are kept in `ports/jill-of-the-jungle/conf/`.
 If you agree, the game looks for a new version on GitHub when it starts, and can
 install it over Wi-Fi. `data/` and `conf/` are never touched. The launcher
 `Jill of the Jungle.sh` is not updated. If the search fails, `log.txt` says why.
+
+## Artwork
+
+`cover.png` and `screenshot.png` are made of screenshots of this port running with
+the original files; the pictures in them belong to the owners of the game.
+PortMaster copies them to the catalogue of muOS, which shows them in the list of
+ports. After an install by hand, copy them yourself, both renamed to
+`Jill of the Jungle.png`: `cover.png` to
+`MUOS/info/catalogue/External - Ports/box/` and `screenshot.png` to `preview/`
+beside it.
+
+`tools/portmaster/make_art.py` builds the cover from the screenshots.
 
 ## Build
 

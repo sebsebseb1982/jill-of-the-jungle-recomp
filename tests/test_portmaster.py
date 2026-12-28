@@ -167,6 +167,15 @@ class PackageTests(unittest.TestCase):
         self.assertIn(f'GAMEDIR="/$directory/ports/{common.PORT_DIRECTORY}"', launcher)
         self.assertIn('--saves "$CONFDIR"', launcher)
 
+    def test_artwork(self) -> None:
+        for name in common.ARTWORK_SIZES:
+            data = (common.PORT_DIR / name).read_bytes()
+            package.check_artwork(name, data)
+            with self.assertRaises(RuntimeError):
+                package.check_artwork(name, data[:16] + bytes(8) + data[24:])
+            with self.assertRaises(RuntimeError):
+                package.check_artwork(name, b"")
+
     def test_licenses_exist(self) -> None:
         for name in common.LICENSE_FILES:
             self.assertGreater((ROOT / "licenses" / name).stat().st_size, 100, name)

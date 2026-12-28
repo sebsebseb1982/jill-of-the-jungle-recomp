@@ -35,4 +35,4 @@ Ghidra is a static analysis tool used during development; it is not linked to th
 
 ## Original data
 
-No original *Jill of the Jungle* data, music, image, artwork or executable is redistributed by this project.
+No original *Jill of the Jungle* data, music, image, artwork or executable is redistributed by this project, except what is seen in the screenshots of the PortMaster cover (`tools/portmaster/`), whose pictures belong to their owners.

@@ -25,6 +25,7 @@ if str(HERE) not in sys.path:
 from inspect_elf import inspect_elf, validate  # noqa: E402
 from portmaster_common import (  # noqa: E402
     ARCHIVE_NAME,
+    ARTWORK_SIZES,
     BINARY_NAMES,
     EXECUTABLE_FILES,
     FIXED_ZIP_TIMESTAMP,
@@ -99,8 +100,16 @@ def check_port_files(files: dict[str, bytes]) -> None:
     attributes = metadata.get("attr", {})
     if attributes.get("arch") != ["aarch64"] or attributes.get("rtr") is not False or attributes.get("exp") is not True:
         raise RuntimeError("port.json must describe an experimental aarch64 port that needs game data")
-    if ElementTree.fromstring(files["gameinfo.xml"]).findtext("game/path") != f"./{LAUNCHER}":
+    gameinfo = ElementTree.fromstring(files["gameinfo.xml"])
+    if gameinfo.findtext("game/path") != f"./{LAUNCHER}":
         raise RuntimeError("gameinfo.xml does not point to the launcher")
+    if gameinfo.findtext("game/image") != f"./{PORT_DIRECTORY}/cover.png":
+        raise RuntimeError("gameinfo.xml does not point to the cover")
+
+
+def check_artwork(name: str, data: bytes) -> None:
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack(">II", data[16:24]) != ARTWORK_SIZES[name]:
+        raise RuntimeError(f"{name} must be a PNG file of {ARTWORK_SIZES[name]} pixels")
 
 
 def collect(build: Path) -> dict[str, bytes]:
@@ -120,6 +129,12 @@ def collect(build: Path) -> dict[str, bytes]:
     placeholder = "PUT_GAME_DATA_HERE.txt"
     files = {name: data for name, data in support.items() if name != placeholder}
     files[f"{PORT_DIRECTORY}/data/{placeholder}"] = support[placeholder]
+    # gameinfo.xml points at the cover in the port folder: PortMaster copies it, and the
+    # screenshot beside it, to the artwork of the front-end.
+    for name in ARTWORK_SIZES:
+        data = (PORT_DIR / name).read_bytes()
+        check_artwork(name, data)
+        files[name] = files[f"{PORT_DIRECTORY}/{name}"] = data
     for name, data in binaries.items():
         files[f"{PORT_DIRECTORY}/{PACKAGED_BINARY_NAMES[name]}"] = data
     licenses = f"{PORT_DIRECTORY}/licenses"

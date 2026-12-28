@@ -169,4 +169,4 @@ Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for the full g
 
 ## License and rights
 
-New code and documentation are released under the **GNU GPL v3 or later**; see `LICENSE` and `THIRD_PARTY_NOTICES.md`. The Nuked OPL3 emulator is under the LGPL 2.1 or later. *Jill of the Jungle* and its data remain the property of their respective owners. This project provides no original executable, images, sounds or levels. Any generic PortMaster tools adapted from the reference projects are subject to the same GPL obligations and are credited in the notices.
+New code and documentation are released under the **GNU GPL v3 or later**; see `LICENSE` and `THIRD_PARTY_NOTICES.md`. The Nuked OPL3 emulator is under the LGPL 2.1 or later. *Jill of the Jungle* and its data remain the property of their respective owners. This project provides no original executable, images, sounds or levels, apart from those seen in the screenshots of the PortMaster cover. Any generic PortMaster tools adapted from the reference projects are subject to the same GPL obligations and are credited in the notices.

@@ -7,7 +7,7 @@
     "title": "Jill of the Jungle (experimental)",
     "porter": "local-wip",
     "desc": "Jill of the Jungle (three episodes), rebuilt from an analysis of the original programs. Original game data is required. Experimental: it starts on a console with muOS, but no full trial has been reported.",
-    "inst": "Copy your own supported Jill of the Jungle episode files to ports/jill-of-the-jungle/data. See README.md and log.txt. No original game files or artwork are included.",
+    "inst": "Copy your own supported Jill of the Jungle episode files to ports/jill-of-the-jungle/data. See README.md and log.txt. No original game files are included.",
     "genres": ["platform"],
     "image": {},
     "rtr": false,

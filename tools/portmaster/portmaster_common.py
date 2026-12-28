@@ -41,9 +41,10 @@ LICENSE_FILES = tuple(
     sorted((*RUNTIME_LICENSE_FILES, "GPL-3.0-LICENSE.txt", "NUKED-OPL3-LICENSE.txt", "SDL2.txt"))
 )
 PORT_SUPPORT_FILES = ("port.json", "gameinfo.xml", "README.md", "PUT_GAME_DATA_HERE.txt")
+ARTWORK_SIZES = {"cover.png": (400, 300), "screenshot.png": (640, 480)}
 
 # This is an exact allowlist, not a blocklist. In particular, nothing is ever
-# gathered from ROOT/data, and no SDL stub, library, image, or original game
+# gathered from ROOT/data, and no SDL stub, library, other image, or original game
 # file can enter the archive implicitly.
 PACKAGE_FILE_ALLOWLIST = frozenset(
     {
@@ -51,6 +52,8 @@ PACKAGE_FILE_ALLOWLIST = frozenset(
         "port.json",
         "gameinfo.xml",
         "README.md",
+        *ARTWORK_SIZES,
+        *(f"{PORT_DIRECTORY}/{name}" for name in ARTWORK_SIZES),
         f"{PORT_DIRECTORY}/data/PUT_GAME_DATA_HERE.txt",
         f"{PORT_DIRECTORY}/SHA256SUMS",
         f"{PORT_DIRECTORY}/licenses/THIRD_PARTY_NOTICES.md",

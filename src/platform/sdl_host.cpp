@@ -312,6 +312,22 @@ void SdlHost::set_smooth_pixels(bool enabled) {
     save_settings();
 }
 
+// ---- Updates -----------------------------------------------------------------------------------
+
+void SdlHost::set_automatic_updates(bool enabled) {
+    automatic_updates_ = enabled;
+    save_settings();
+}
+
+void SdlHost::open_address(const std::string& url) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (SDL_OpenURL(url.c_str()) == 0) {
+        return;
+    }
+#endif
+    std::cerr << "Warning: could not open " << url << '\n';
+}
+
 // ---- Time --------------------------------------------------------------------------------------
 
 double SdlHost::seconds() const {
@@ -732,6 +748,10 @@ void SdlHost::load_settings() {
             widescreen_ = value == "yes";
             continue;
         }
+        if (name == "automatic_updates") {
+            automatic_updates_ = value == "yes";
+            continue;
+        }
         if (name == "smooth_pixels") {
             smooth_pixels_ = value == "yes";
             continue;
@@ -762,6 +782,9 @@ void SdlHost::save_settings() {
     std::string text = std::string("music=") + audio_device_name(audio_settings_.music) + "\nsounds=" +
                        audio_device_name(audio_settings_.sounds) + "\nwidescreen=" +
                        (widescreen_ ? "yes" : "no") + "\nsmooth_pixels=" + (smooth_pixels_ ? "yes" : "no") + "\n";
+    if (automatic_updates_) {
+        text += std::string("automatic_updates=") + (*automatic_updates_ ? "yes" : "no") + "\n";
+    }
     for (std::size_t i = 0; i < kActionCount; ++i) {
         if (chosen_keys_[i] != SDL_SCANCODE_UNKNOWN) { // SDL scancodes: a place on the keyboard
             text += std::string(kKeySettings[i]) + "=" + std::to_string(static_cast<int>(chosen_keys_[i])) + "\n";

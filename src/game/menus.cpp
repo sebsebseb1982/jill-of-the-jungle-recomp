@@ -6,8 +6,6 @@
 namespace jill {
 namespace {
 
-constexpr int kMenuHeader = 1; // lines above the choices
-
 int to_upper(int key) {
     return key >= 'a' && key <= 'z' ? key - 'a' + 'A' : key;
 }
@@ -149,6 +147,7 @@ void Game::main_menu() {
         }
     };
     load_intro();
+    int selected = 0;
     while (true) {
         screen_.set_page_mode(true);
         if (resized()) {
@@ -158,7 +157,19 @@ void Game::main_menu() {
         draw_main_screen();
         page_flip();
         screen_.set_page_mode(false);
-        const int choice = menu(exe.text("_menu1"), exe.text("_menu2"), exe.word("_menuc"), true, 0x18, 9, 8);
+        std::string text = exe.text("_menu1");
+        std::string keys = exe.text("_menu2");
+        int count = exe.word("_menuc");
+        shown_state_ = update_state();
+        if (shown_state_ == UpdateChecker::State::kAvailable) {
+            // Before the last line, which is Quit.
+            text.insert(text.rfind('\r', text.size() - 2) + 1, "6UPDATE: " + host_.updates().checker->release()->version.text() + "\r");
+            keys.insert(static_cast<std::size_t>(count) - 1, 1, 'U');
+            ++count;
+        }
+        const int choice = menu(text, keys, count, true, 0x18, 9, 8, selected);
+        shown_state_.reset();
+        selected = choice == 0 ? interrupted_at_ : 0;
         const auto enter_game = [&] {
             page_flip();
             screen_.set_page_mode(false);
@@ -203,6 +214,7 @@ void Game::main_menu() {
         case 'O': page_view(8); break;
         case 'C': page_view(12); break;
         case 'N': page_view(99); break;
+        case 'U': offer_update(); break;
         case key::kF2:
         case key::kMenu: options_menu(false); break;
         case 'D':
@@ -303,24 +315,24 @@ void Game::demo_loop() {
 
 // ---- Menus and text windows --------------------------------------------------------------------
 
-void Game::draw_menu(const std::string& text, int text_x, Window& window) {
+void Game::draw_menu(const std::string& text, int text_x, Window& window, int header) {
     screen_.draw_window(window);
     screen_.set_page_mode(true);
     for (int i = count_lines(text) - 1; i >= 0; --i) {
         const Line line = text_line(text, i);
         screen_.font_color(window.inner, line.color, -1);
-        screen_.print(window.inner, (i < kMenuHeader ? 0 : text_x) + 4, i * 8 + 8, 2, line.text);
+        screen_.print(window.inner, (i < header ? 0 : text_x) + 4, i * 8 + 8, 2, line.text);
     }
     page_flip();
     screen_.set_page_mode(false);
 }
 
 int Game::menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int columns,
-               int selected) {
+               int selected, int header) {
     constexpr std::uint32_t kIdle = 300;
     Window window = Screen::make_window(x + margin_ / 8, 0x40, columns, count_lines(text) / 2 + 1, 0, 0, 2);
     std::uint32_t last_input = host_.ticks();
-    draw_menu(text, text_x, window);
+    draw_menu(text, text_x, window, header);
 
     const int cursor_x = (text_x - 12) & ~7;
     int drawn = selected == 0 ? 1 : 0;
@@ -329,12 +341,13 @@ int Game::menu(const std::string& text, const std::string& keys, int count, bool
     while (true) {
         phase = (phase + 1) % 12;
         if ((phase & 1) != 0 || drawn != selected) {
-            screen_.shape(window.inner, 0x4709, cursor_x, (kMenuHeader + drawn) * 8 + 8);
-            screen_.shape(window.inner, 0x201 + (phase >> 1), cursor_x, (kMenuHeader + selected) * 8 + 8);
+            screen_.shape(window.inner, 0x4709, cursor_x, (header + drawn) * 8 + 8);
+            screen_.shape(window.inner, 0x201 + (phase >> 1), cursor_x, (header + selected) * 8 + 8);
         }
         drawn = selected;
         check_control_tick(false, timeout);
-        if (resized()) { // the caller draws everything again
+        if (resized() || (shown_state_ && *shown_state_ != update_state())) { // the caller draws everything again
+            interrupted_at_ = selected;
             return key_ = 0;
         }
         key_ = to_upper(key_);
@@ -396,8 +409,14 @@ void Game::options_menu(bool playing) {
             keys += 'F';
         }
         text += std::string("5WIDESCREEN: ") + (host_.widescreen() ? "YES" : "NO") +
-                "\r5SMOOTH PIXELS: " + (host_.smooth_pixels() ? "YES" : "NO") + "\r6CONTROLS\r4DONE\r";
-        keys += "WPCQ";
+                "\r5SMOOTH PIXELS: " + (host_.smooth_pixels() ? "YES" : "NO") + "\r6CONTROLS\r";
+        keys += "WPC";
+        if (!playing && host_.updates().checker != nullptr) { // an update restarts the program: not in play
+            text += "6UPDATES\r";
+            keys += 'U';
+        }
+        text += "4DONE\r";
+        keys += 'Q';
         const int choice = menu(text, keys, static_cast<int>(keys.size()), false, 0x14, 11, 10, selected);
         if (choice == 0) {
             continue;
@@ -424,6 +443,7 @@ void Game::options_menu(bool playing) {
         case 'W': host_.set_widescreen(!host_.widescreen()); break;
         case 'P': host_.set_smooth_pixels(!host_.smooth_pixels()); break;
         case 'C': controls_menu(playing); break;
+        case 'U': updates_menu(); break;
         default: return;
         }
     }
@@ -508,6 +528,147 @@ void Game::controls_menu(bool playing) {
         if (playing) { // the panel names the keys
             draw_commands();
         }
+    }
+}
+
+// ---- Updates: not in the original --------------------------------------------------------------
+
+UpdateChecker::State Game::update_state() const {
+    const UpdateChecker* checker = host_.updates().checker;
+    return checker != nullptr ? checker->state() : UpdateChecker::State::kIdle;
+}
+
+void Game::ask_updates() {
+    if (host_.updates().checker == nullptr || host_.automatic_updates()) {
+        return;
+    }
+    shown_palette_ = palette_;
+    int choice = 0;
+    while (choice == 0) {
+        setup_windows();
+        choice = menu("7LOOK FOR UPDATES AT EACH START?\r"
+                      "3THE GAME WOULD ASK GITHUB FOR ITS\r"
+                      "3LATEST VERSION, SENDING NOTHING\r"
+                      "3ABOUT YOU. IT NEVER INSTALLS ONE\r"
+                      "3WITHOUT ASKING.\r"
+                      "4YES\r2NO\r",
+                      "YNQ", 2, false, 0x18, 6, 13, 0, 5);
+    }
+    host_.set_automatic_updates(choice == 'Y');
+}
+
+void Game::updates_menu() {
+    using State = UpdateChecker::State;
+    UpdateChecker& checker = *host_.updates().checker;
+    int selected = 0;
+    while (true) {
+        change_width(false); // removes the larger menu that led here
+        shown_state_ = update_state();
+        const auto release = checker.release();
+        std::string text = std::string("7UPDATES\r5AT EACH START: ") + (host_.automatic_updates().value_or(false) ? "YES" : "NO") + "\r3";
+        switch (*shown_state_) {
+        case State::kIdle: text += "LOOK NOW"; break;
+        case State::kChecking: text += "LOOKING..."; break;
+        case State::kUpToDate: text += "UP TO DATE"; break;
+        case State::kAvailable: text += "GET VERSION " + release->version.text(); break;
+        case State::kFailed: text += "NO ANSWER, TRY AGAIN"; break;
+        }
+        const int choice = menu(text + "\r4DONE\r", "ALQ", 3, false, 0x14, 11, 10, selected);
+        shown_state_.reset();
+        switch (choice) {
+        case 0: selected = interrupted_at_; break;
+        case 'A':
+            selected = 0;
+            host_.set_automatic_updates(!host_.automatic_updates().value_or(false));
+            break;
+        case 'L':
+            selected = 1;
+            if (release) {
+                offer_update();
+            } else {
+                checker.start();
+            }
+            break;
+        default: return;
+        }
+    }
+}
+
+void Game::offer_update() {
+    const Updates updates = host_.updates();
+    const auto release = updates.checker->release();
+    if (!release) {
+        return;
+    }
+    const bool possible = updates.updater != nullptr && updates.updater->can_install(*release);
+    int choice = 0;
+    while (choice == 0) {
+        change_width(false);
+        std::string text = "7NEW VERSION: " + release->version.text() + "\r";
+        text += possible ? "4INSTALL AND RESTART\r" : "";
+        text += "5SEE ITS WEB PAGE\r2LATER\r";
+        choice = menu(text, possible ? "IWQ" : "WQ", possible ? 3 : 2, false, 0x14, 11, 10);
+    }
+    if (choice == 'I') {
+        install_update(*release);
+    } else if (choice == 'W') {
+        host_.open_address(release->url);
+    }
+}
+
+// Only returns if the installed version was not changed.
+void Game::install_update(const ReleaseInfo& release) {
+    constexpr int kTextX = 0x14;
+    constexpr int kX = 11;
+    constexpr int kColumns = 10;
+    SelfUpdater& updater = *host_.updates().updater;
+    updater.start(release);
+    change_width(false);
+    std::string shown;
+    bool cancelled = false;
+    UpdateStatus status = updater.status();
+    while (status.phase == UpdatePhase::kDownloading || status.phase == UpdatePhase::kInstalling) {
+        const bool downloading = status.phase == UpdatePhase::kDownloading;
+        const std::uint64_t percent = status.total == 0 ? 0 : std::min<std::uint64_t>(status.done * 100 / status.total, 100);
+        const std::string text = "7VERSION " + release.version.text() + "\r3" +
+                                 (downloading ? "DOWNLOADING: " + std::to_string(percent) + "%\r2ESCAPE: CANCEL\r" : "INSTALLING...\r2\r");
+        if (resized()) {
+            change_width(false);
+            shown.clear();
+        }
+        if (text != shown) {
+            Window window = Screen::make_window(kX + margin_ / 8, 0x40, kColumns, count_lines(text) / 2 + 1, 0, 0, 2);
+            draw_menu(text, kTextX, window);
+            shown = text;
+        }
+        check_control_tick(false);
+        if (key_ == key::kEscape && downloading) {
+            updater.cancel();
+            cancelled = true;
+        }
+        status = updater.status();
+    }
+    if (status.phase == UpdatePhase::kDone) {
+        throw RestartRequested{};
+    }
+    if (cancelled) {
+        return;
+    }
+    const auto reason = [&]() -> std::string {
+        switch (status.failure) {
+        case UpdateFailure::kNoPackage: return "NOTHING FOR THIS SYSTEM";
+        case UpdateFailure::kChecksum: return "THE DOWNLOAD IS DAMAGED";
+        case UpdateFailure::kInstall: return "CANNOT REPLACE THE FILES";
+        default: return "THE DOWNLOAD FAILED";
+        }
+    };
+    int choice = 0;
+    while (choice == 0) {
+        change_width(false);
+        choice = menu("7" + reason() + "\r5SEE ITS WEB PAGE\r2CLOSE\r", "WQ", 2, false, kTextX, kX, kColumns);
+    }
+    if (choice == 'W') {
+        host_.open_address(release.url);
     }
 }
 

@@ -59,6 +59,14 @@ jill-recomp --music speaker --sounds soundblaster
 
 The PC speaker sounds are those of the original game, including the tune specific to each level. **PC speaker music is an addition**: without a Sound Blaster, the original game had no music. It is played as arpeggios from the same scores.
 
+### Updates
+
+At its first start, the game asks whether it may look for a new version each time it starts. If you agree, it asks GitHub for the latest release, and sends nothing about you. A new version then appears in the main menu, as *Update*: the game downloads it, checks its SHA-256, replaces its own files and starts again. Nothing is installed without your agreement, and the `data/` directory, saved games and settings are left alone.
+
+**Updates**, in the options of the main menu, changes your answer or looks for a new version at once. `--offline` prevents any access to the network.
+
+If the game cannot write in its own directory, it offers the web page of the new version instead. Linux needs `libcurl`, which most distributions have. Versions built from source and the PortMaster version do not update themselves.
+
 ### Saved games
 
 The `data/` directory is never modified. Saved games, high scores and settings go to the user's data directory, or to the one given with `--saves`. Original saved games found in `data/` are recognized.
@@ -83,7 +91,7 @@ A single game logic serves all three episodes. What sets them apart (texts, menu
 
 | Platform | Status |
 | --- | --- |
-| Windows x64 | builds, 13 tests passed locally, launched with the real video and audio drivers |
+| Windows x64 | builds, 14 tests passed locally, launched with the real video and audio drivers |
 | Linux x64 | builds and passes the tests that need no game files in CI; never played |
 | PortMaster AArch64 | binaries built and inspected, reproducible ZIP package; **never tried on a console** |
 
@@ -143,11 +151,11 @@ Analysis output contains decompiled code and is not published in this repository
 
 ## Architecture
 
-- `src/core`: reading of files and executables, with bounds checking;
+- `src/core`: reading of files and executables, with bounds checking; updates;
 - `src/engine`: 320×200 indexed image, viewports, fonts and windows;
 - `src/game`: rules, objects, levels, menus and saved games;
 - `src/audio`: CMF player, OPL emulation, digitized sounds and PC speaker;
-- `src/platform`: SDL2 window, keyboard, gamepad and audio — the only place that knows about SDL;
+- `src/platform`: SDL2 window, keyboard, gamepad and audio — the only place that knows about SDL — and network;
 - `tools/analysis`: static analysis tools; `tools/portmaster`: AArch64 build and package.
 
 ## Versioning

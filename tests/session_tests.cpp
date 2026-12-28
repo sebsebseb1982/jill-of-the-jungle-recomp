@@ -1,17 +1,23 @@
 // Plays short scripted sessions through the real menus: new game, save, restore, help, quit.
 #include "check.h"
+#include "core/archive.h"
 #include "core/data.h"
+#include "core/sha256.h"
 #include "game/episode.h"
 #include "game/game.h"
 #include "game/launcher.h"
 #include "game/speaker_macro.h"
 #include "headless_host.h"
+#include "update_fixtures.h"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -443,6 +449,132 @@ void test_checkpoint_tune(const jill::Episode& episode) {
     CHECK(host.sounds == 0);
 }
 
+// The network and the clock of the updates are real: the game waits for them.
+class UpdatingHost : public ScriptedHost {
+public:
+    explicit UpdatingHost(jill::UpdateChecker::Fetch fetch) : checker(std::move(fetch), "0.2.0") { tools.checker = &checker; }
+    void wait_tick() override {
+        ScriptedHost::wait_tick();
+        const auto busy = [this] {
+            const auto phase = tools.updater != nullptr ? tools.updater->status().phase : jill::UpdatePhase::kIdle;
+            return checker.state() == jill::UpdateChecker::State::kChecking || phase == jill::UpdatePhase::kDownloading ||
+                   phase == jill::UpdatePhase::kInstalling;
+        };
+        for (int tries = 0; tries < 2000 && busy(); ++tries) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    jill::UpdateChecker checker;
+};
+
+std::string release_answer(const std::string& version) {
+    const std::string base = std::string(jill::kReleaseDownloadPrefix) + "v" + version + "/";
+    const std::string archive = "jill-of-the-jungle-" + version + "-windows-x64.zip";
+    return R"({"tag_name": "v)" + version + R"(", "html_url": ")" + jill::kReleasesPage + "/tag/v" + version + R"(", "assets": [{"name": ")" +
+           archive + R"(", "browser_download_url": ")" + base + archive + R"("}, {"name": "SHA256SUMS", "browser_download_url": ")" + base +
+           R"(SHA256SUMS"}]})";
+}
+
+void test_ask_updates(const jill::Episode& episode) {
+    using namespace jill;
+    int requests = 0;
+    const auto fetch = [&](const std::string&) -> std::optional<std::string> {
+        ++requests;
+        return std::nullopt;
+    };
+    for (const int answer : {static_cast<int>('Y'), static_cast<int>('N'), key::kEscape}) {
+        UpdatingHost host(fetch);
+        host.limit = 100;
+        host.type_at(10, answer);
+        Game(episode, host).ask_updates();
+        CHECK(host.automatic == (answer == 'Y'));
+        const int presented = host.presented;
+        Game(episode, host).ask_updates(); // only once
+        CHECK(host.presented == presented);
+    }
+    ScriptedHost offline;
+    Game(episode, offline).ask_updates();
+    CHECK(offline.presented == 0);
+    CHECK(!offline.automatic);
+    CHECK(requests == 0);
+}
+
+// Found while the main menu is open, the new version joins it.
+void test_updates_menu(const jill::Episode& episode) {
+    using namespace jill;
+    int requests = 0;
+    UpdatingHost host([&](const std::string&) -> std::optional<std::string> {
+        return ++requests == 1 ? std::nullopt : std::optional(release_answer("0.10.0"));
+    });
+    host.limit = 3000;
+    host.type_at(100, 'U'); // nothing yet
+    host.type_at(110, key::kF2);
+    host.type_at(120, 'U');
+    host.type_at(130, 'A');
+    host.type_at(140, 'L'); // no answer
+    host.type_at(150, 'L');
+    host.type_at(160, 'L'); // offers it
+    host.type_at(170, 'I'); // not possible here
+    host.type_at(180, 'Q');
+    host.type_at(190, 'Q');
+    host.type_at(200, 'Q');
+    host.type_at(210, 'U');
+    host.type_at(220, 'W');
+    host.type_at(240, key::kEscape);
+    Game(episode, host).run();
+    CHECK(host.keys.empty());
+    CHECK(host.clock < host.limit);
+    CHECK(requests == 2);
+    CHECK(host.automatic == true);
+    CHECK(host.opened == std::string(kReleasesPage) + "/tag/v0.10.0");
+}
+
+void test_install_update(const jill::Episode& episode) {
+    using namespace jill;
+    const std::vector<std::uint8_t> archive(std::begin(kZip), std::end(kZip));
+    for (const bool damaged : {true, false}) {
+        const auto directory = std::filesystem::temp_directory_path() /
+                               ("jill-session-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        const auto program = directory / "jill-recomp.exe";
+        std::ofstream(program) << "old";
+        const UpdateHooks hooks{
+            [&](const std::string&) -> std::optional<std::string> {
+                const std::string digest = damaged ? std::string(64, '0') : sha256(std::as_bytes(std::span(archive)));
+                return digest + "  jill-of-the-jungle-0.3.0-windows-x64.zip\n";
+            },
+            [&](const std::string&, const std::filesystem::path& file, std::uint64_t, const std::function<bool(std::uint64_t)>& progress) {
+                std::ofstream(file, std::ios::binary)
+                    .write(reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size()));
+                return progress(archive.size());
+            }};
+        bool restarted = false;
+        {
+            SelfUpdater updater(hooks, directory, "jill-recomp.exe", "-windows-x64.zip");
+            UpdatingHost host([](const std::string&) { return std::optional(release_answer("0.3.0")); });
+            host.tools.updater = &updater;
+            host.checker.start();
+            host.limit = 1000;
+            host.type_at(100, 'U');
+            host.type_at(110, 'I');
+            if (damaged) {
+                host.type_at(120, 'Q');
+                host.type_at(140, key::kEscape);
+            }
+            try {
+                Game(episode, host).run();
+            } catch (const RestartRequested&) {
+                restarted = true;
+            }
+            CHECK(host.keys.empty());
+            CHECK(host.clock < host.limit);
+        }
+        CHECK(restarted != damaged);
+        CHECK((std::filesystem::file_size(program) == 3) == damaged);
+        std::filesystem::remove_all(directory);
+    }
+}
+
 void test_episode_chooser(const jill::Episode& episode, const jill::DataReport& report) {
     using namespace jill;
     for (const auto& status : report.episodes) {
@@ -541,6 +673,9 @@ int main(int argc, char** argv) {
             test_drop_bag(episode);
             test_checkpoint_tune(episode);
             test_episode_chooser(episode, report);
+            test_ask_updates(episode);
+            test_updates_menu(episode);
+            test_install_update(episode);
             std::cout << "Episode " << status.number << ": sessions passed\n";
         }
     }

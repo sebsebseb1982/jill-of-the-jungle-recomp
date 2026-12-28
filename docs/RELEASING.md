@@ -9,7 +9,7 @@
 | `package-windows-x64` | `.zip`: `jill-recomp.exe` and `jill-data.exe`, static SDL2 |
 | `package-linux-x64` | `.tar.gz`: `jill-recomp` and `jill-data`, system SDL2 |
 
-Outside releases, the version is `dev-<commit>`. The Windows binary requires the *Visual C++ Redistributable* 2015-2022 x64. The Linux binary is built on Ubuntu 22.04 and requires `libsdl2-2.0-0`.
+Outside releases, the version is `dev-<commit>`, or `dev` for a local build; these never look for updates. The Windows binary requires the *Visual C++ Redistributable* 2015-2022 x64. The Linux binary is built on Ubuntu 22.04 and requires `libsdl2-2.0-0`.
 
 The PortMaster package is also built and checked, but it is **neither uploaded nor released** until it has been tried on a console. To publish it afterwards, rename the ZIP with its version and upload it as `package-portmaster-aarch64` in `ci.yml`: `release.yml` collects every `package-*` artifact.
 
@@ -30,6 +30,8 @@ Releases are fully automated by [`release.yml`](../.github/workflows/release.yml
 | `docs:`, `chore:`, `ci:`, `test:`…, or a message without a type | none |
 
 When a release is due, `ci.yml` is run again with its number, then a GitHub release `vX.Y.Z` is created with generated notes, the two archives and `SHA256SUMS`.
+
+The game updates itself from these files (`src/core/self_update.h`). Installed versions rely on the ends of their names (`-windows-x64.zip`, `-linux-x64.tar.gz`), on the single folder inside them, on the name of the executable and on `SHA256SUMS`: do not change them. Everything in the archive is installed, except `data/`.
 
 There is nothing to do by hand: to publish a version, merge or push a `fix:` or `feat:` commit.
 

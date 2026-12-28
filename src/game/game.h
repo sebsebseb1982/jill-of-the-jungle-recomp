@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +28,7 @@ public:
     void run_demo(int demo); // one recorded demo, without the menu
     int choose_episode(const DataReport& report); // number, or 0 to quit; for a set of several episodes
     void show_ordering_info(); // for the choice of the original launcher
+    void ask_updates(); // whether to look for updates, once; nothing goes online before
     void show_board(const std::string& name); // draws one board, for inspection
 
     // Called at the end of every game tick; used by tests and tools.
@@ -247,8 +249,10 @@ private:
     bool please_wait(); // false if skipped
     void main_menu();
     void demo_loop();
-    void draw_menu(const std::string& text, int text_x, Window& window);
-    int menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int width, int selected = 0);
+    void draw_menu(const std::string& text, int text_x, Window& window, int header = 1);
+    // header: lines above the choices. Returns 0 when the caller has to draw everything again.
+    int menu(const std::string& text, const std::string& keys, int count, bool timeout, int text_x, int x, int width, int selected = 0,
+             int header = 1);
     bool ask_quit();
     void draw_main_screen();
     void options_menu(bool playing);
@@ -256,6 +260,10 @@ private:
     void change_width(bool playing);
     void controls_menu(bool playing);
     int pause_menu(); // the key of the chosen command, or 0
+    UpdateChecker::State update_state() const;
+    void updates_menu();
+    void offer_update();
+    void install_update(const ReleaseInfo& release);
     void text_window(int number);
     void print_text_line(Viewport& viewport, int y, const std::string& text, int line);
     void page_view(int page);
@@ -288,6 +296,8 @@ private:
     // and when the picture scrolls. gamevp_ is what is drawn, the same or wider by margin_ on each side.
     Viewport view_{};
     int margin_ = 0;
+    std::optional<UpdateChecker::State> shown_state_; // in the current menu, which ends when it changes
+    int interrupted_at_ = 0;                          // the choice of the last menu that ended so
     Viewport& gamevp_ = window_.inner;
     Viewport& cmdvp_ = window_.top;
     Viewport& statvp_ = window_.bottom;

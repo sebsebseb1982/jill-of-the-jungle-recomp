@@ -21,6 +21,14 @@ Their original source and history are available at <https://github.com/sebsebseb
 
 The texts `ZIG-LICENSE.txt`, `LIBCXX-LICENSE.txt`, `LIBCXXABI-LICENSE.txt`, `LIBUNWIND-LICENSE.txt` and `RUNTIME-NOTICE.txt` come from the Zig 0.16.0 distribution and the reference project mentioned above. See `licenses/RUNTIME-NOTICE.txt` for their exact origin.
 
+## Reused update code
+
+`src/core/{archive,json,release,self_update,update_checker}`, `src/platform/{http_get,process}`, `tests/update_tests.cpp` and `tests/make_update_fixtures.py` are adapted from the same `sebsebseb1982/3d-ultra-minigolf-recomp` project (accessed on December 28, 2026), itself based on <https://github.com/sebsebseb1982/crusader-no-remorse-decomp>. Both are by the same author, under the GNU GPL v3 or later.
+
+## libcurl
+
+libcurl is not included. On Linux, the copy of the system is loaded when the player agrees to look for updates.
+
 ## Ghidra
 
 Ghidra is a static analysis tool used during development; it is not linked to the reconstructed game and is not included in its packages.

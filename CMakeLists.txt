@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(jill-recomp VERSION 0.1.0 LANGUAGES C CXX)
+project(jill-recomp LANGUAGES C CXX)
 
 option(JILL_BUILD_SDL "Build the SDL2 application" ON)
 option(JILL_BUILD_TESTS "Build host-side tests" ON)
@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(NOT JILL_VERSION)
-    set(JILL_VERSION "${PROJECT_VERSION}")
+    set(JILL_VERSION "dev") # only releases, which have a number, look for updates
 endif()
 
 if(JILL_SANITIZE)
@@ -27,13 +27,21 @@ if(JILL_SANITIZE)
     endif()
 endif()
 
+find_package(Threads REQUIRED)
+
 add_library(jill_core STATIC
+    src/core/archive.cpp
     src/core/binary_reader.cpp
     src/core/data.cpp
     src/core/exe_image.cpp
     src/core/formats.cpp
+    src/core/json.cpp
+    src/core/release.cpp
+    src/core/self_update.cpp
     src/core/sha256.cpp
+    src/core/update_checker.cpp
 )
+target_link_libraries(jill_core PUBLIC Threads::Threads)
 target_include_directories(jill_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_features(jill_core PUBLIC cxx_std_20)
 target_compile_definitions(jill_core PUBLIC JILL_VERSION="${JILL_VERSION}")
@@ -124,10 +132,15 @@ if(JILL_BUILD_SDL)
 
     add_executable(jill-recomp
         src/platform/application.cpp
+        src/platform/http_get.cpp
         src/platform/main.cpp
+        src/platform/process.cpp
         src/platform/sdl_host.cpp
     )
-    target_link_libraries(jill-recomp PRIVATE jill_audio jill_game ${JILL_SDL2_TARGET})
+    target_link_libraries(jill-recomp PRIVATE jill_audio jill_game ${JILL_SDL2_TARGET} ${CMAKE_DL_LIBS})
+    if(WIN32)
+        target_link_libraries(jill-recomp PRIVATE winhttp)
+    endif()
     if(TARGET SDL2::SDL2main)
         target_link_libraries(jill-recomp PRIVATE SDL2::SDL2main)
     endif()
@@ -169,6 +182,7 @@ if(JILL_BUILD_TESTS)
     jill_add_test(binary-reader tests/binary_reader_tests.cpp)
     jill_add_test(formats tests/formats_tests.cpp)
     jill_add_test(smoother tests/smoother_tests.cpp)
+    jill_add_test(update tests/update_tests.cpp)
     jill_add_test(assets tests/asset_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")
     jill_add_test(demos tests/demo_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")
     jill_add_test(audio tests/audio_tests.cpp "${CMAKE_CURRENT_SOURCE_DIR}/data")

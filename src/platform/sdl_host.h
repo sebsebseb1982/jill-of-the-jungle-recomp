@@ -29,6 +29,7 @@ struct HostOptions {
     int frames = 0; // quit after this many images, 0 for no limit
     std::optional<AudioDevice> music;  // override the remembered settings
     std::optional<AudioDevice> sounds;
+    Updates updates;
 };
 
 // Runs the game in an SDL2 window, with the keyboard or a game controller.
@@ -65,6 +66,11 @@ public:
     void capture_key(Action action) override { capturing_ = action; }
     bool capturing_key() override { return capturing_.has_value(); }
     void reset_keys() override;
+
+    Updates updates() const override { return options_.updates; }
+    std::optional<bool> automatic_updates() const override { return automatic_updates_; }
+    void set_automatic_updates(bool enabled) override;
+    void open_address(const std::string& url) override;
 
     AudioSettings audio() const override { return audio_settings_; }
     void set_audio(const AudioSettings& settings) override;
@@ -137,6 +143,7 @@ private:
     bool fullscreen_ = false;
     bool widescreen_ = false;
     bool smooth_pixels_ = false;
+    std::optional<bool> automatic_updates_;
     int image_width_ = 0; // of the last picture
     int presented_ = 0;
 

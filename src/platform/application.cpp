@@ -1,16 +1,23 @@
 #include "platform/application.h"
 
 #include "core/data.h"
+#include "core/self_update.h"
+#include "core/update_checker.h"
+#include "core/version.h"
 #include "game/episode.h"
 #include "game/game.h"
 #include "game/launcher.h"
+#include "platform/http_get.h"
 #include "platform/sdl_host.h"
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace jill {
 namespace {
@@ -82,7 +89,51 @@ void print_data_report(const DataReport& report) {
     }
 }
 
+// Everything that uses the network, which nothing does before the player agrees.
+class UpdateTools {
+public:
+    explicit UpdateTools(const ApplicationOptions& options) {
+        const std::filesystem::path directory = options.executable.parent_path();
+        if (!directory.empty() && clean_after_update(directory) != 0) {
+            std::cerr << "Warning: files of the previous version are still in use\n";
+        }
+        const char* suffix = platform_archive_suffix();
+        if (options.offline || options.frames != 0 || suffix == nullptr) {
+            return;
+        }
+        const auto fetch = [](const std::string& url) { return http_get(url); };
+        checker_.emplace(fetch, kVersion);
+        if (!checker_->supported()) {
+            checker_.reset();
+            return;
+        }
+        if (directory.empty() || !install_dir_writable(directory)) {
+            return;
+        }
+        const auto download = [](const std::string& url, const std::filesystem::path& file, std::uint64_t size,
+                                 const std::function<bool(std::uint64_t)>& progress) { return http_download(url, file, size, progress); };
+        try {
+            updater_.emplace(UpdateHooks{fetch, download}, directory, options.executable.filename().string(), suffix);
+        } catch (const std::system_error&) { // a name that the code page of Windows does not have
+        }
+    }
+
+    Updates get() { return {checker_ ? &*checker_ : nullptr, updater_ ? &*updater_ : nullptr}; }
+
+private:
+    std::optional<UpdateChecker> checker_;
+    std::optional<SelfUpdater> updater_;
+};
+
+void look_for_updates(const Episode& episode, SdlHost& host) {
+    Game(episode, host).ask_updates();
+    if (UpdateChecker* checker = host.updates().checker; checker != nullptr && host.automatic_updates().value_or(false)) {
+        checker->start();
+    }
+}
+
 void play_episodes(const DataReport& report, const ApplicationOptions& options, SdlHost& host) {
+    look_for_updates(Episode(report.root, select_episode(report, options.episode).number), host);
     const auto play = [&](int number, bool choose) {
         const Episode episode(report.root, number);
         host.set_title(episode.exe().text("_v_title"));
@@ -161,6 +212,8 @@ ApplicationOptions parse_application_options(int argc, char** argv) {
             options.check_data = true;
         } else if (argument == "--fullscreen") {
             options.fullscreen = true;
+        } else if (argument == "--offline") {
+            options.offline = true;
         } else if (argument == "--help" || argument == "-h") {
             options.show_help = true;
         } else if (argument == "--version") {
@@ -181,6 +234,7 @@ void print_application_usage(const char* program) {
               << "  --saves DIRECTORY      Saved games and settings (default: user data directory)\n"
               << "  --check-data           Validate files and exit\n"
               << "  --fullscreen           Start in desktop fullscreen\n"
+              << "  --offline              Never look for updates\n"
               << "  --smoke-test           Render without original data and exit\n"
               << "  --frames N             Stop after N frames\n"
               << "  --version              Print the port version\n"
@@ -208,6 +262,8 @@ int run_application(const ApplicationOptions& options) {
             show_test_picture(host);
         } else {
             select_episode(report, options.episode); // reports missing files before opening a window
+            UpdateTools updates(options);
+            host_options.updates = updates.get();
             SdlHost host(host_options);
             play_episodes(report, options, host);
         }

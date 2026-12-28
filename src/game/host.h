@@ -1,6 +1,8 @@
 #pragma once
 
 #include "audio/device.h"
+#include "core/self_update.h"
+#include "core/update_checker.h"
 #include "engine/screen.h"
 
 #include <array>
@@ -48,6 +50,15 @@ inline constexpr std::size_t kActionCount = 6;
 // Thrown by a host to unwind the game when the user closes the application.
 struct QuitRequested {};
 
+// Thrown by the game once a newer version has replaced the program, which has to start again.
+struct RestartRequested {};
+
+// What the menus need to update the program.
+struct Updates {
+    UpdateChecker* checker = nullptr; // nothing when the program must stay offline
+    SelfUpdater* updater = nullptr;   // nothing when it cannot replace its own files
+};
+
 // Everything the game needs from the machine. The original blocks in its menus and waits on the BIOS
 // clock, so the game keeps that structure and the host decides what waiting means.
 class Host {
@@ -77,6 +88,11 @@ public:
     virtual void capture_key(Action) {} // gives the action the next key pressed; Escape cancels
     virtual bool capturing_key() { return false; }
     virtual void reset_keys() {}
+
+    virtual Updates updates() const { return {}; }
+    virtual std::optional<bool> automatic_updates() const { return std::nullopt; } // nothing until the player answers
+    virtual void set_automatic_updates(bool) {}                                    // also remembers it
+    virtual void open_address(const std::string& /*url*/) {}                       // in the browser
 
     virtual AudioSettings audio() const = 0;
     virtual void set_audio(const AudioSettings& settings) = 0; // also remembers them

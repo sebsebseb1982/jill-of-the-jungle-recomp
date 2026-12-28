@@ -36,6 +36,10 @@ public:
     bool smooth_pixels() const override { return smooth; }
     void set_smooth_pixels(bool enabled) override { smooth = enabled; }
     int picture_width() const override { return wide ? width : jill::Screen::kWidth; }
+    jill::Updates updates() const override { return tools; }
+    std::optional<bool> automatic_updates() const override { return automatic; }
+    void set_automatic_updates(bool enabled) override { automatic = enabled; }
+    void open_address(const std::string& url) override { opened = url; }
     jill::AudioSettings audio() const override { return settings; }
     void set_audio(const jill::AudioSettings& value) override { settings = value; }
     void play_speaker(std::span<const jill::SpeakerStep> steps) override {
@@ -72,6 +76,9 @@ public:
     bool wide = false;
     bool smooth = false;
     int width = 432; // as for a 16:9 window
+    jill::Updates tools;
+    std::optional<bool> automatic;
+    std::string opened; // the last address
     bool sound_enabled = true;
     int sounds = 0;
     int speaker_sounds = 0;

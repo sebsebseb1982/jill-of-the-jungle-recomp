@@ -2,17 +2,18 @@
 
 A reconstruction of the *Jill of the Jungle* engine (Epic MegaGames, 1992) in **C++20/SDL2**, for Windows, Linux and, experimentally, PortMaster AArch64 handhelds.
 
-> **Status: playable.** All three episodes run from the main menu to the end of the game: levels, enemies, transformations, music, sounds, demos, high scores and saved games. The demos recorded with the original game replay identically, with one exception: demo 2 of episode 2, which appears to have been recorded with version 1.0, whose demon rules differ. No episode has been played from start to finish by a person yet, and the PortMaster version has not been tried on a console.
+> **Status: playable.** All three episodes run from the main menu to the end of the game: levels, enemies, transformations, music, sounds, demos, high scores and saved games. The demos recorded with the original game replay identically, with one exception: demo 2 of episode 2, which appears to have been recorded with version 1.0, whose demon rules differ. No episode has been played from start to finish by a person yet, and the PortMaster version is experimental: it starts on a console with muOS, but no full trial has been reported.
 
 ## Playing
 
 1. Download the latest version from the [Releases](https://github.com/sebsebseb1982/jill-of-the-jungle-recomp/releases) page, or [build it from source](#building):
    - Windows: `jill-of-the-jungle-X.Y.Z-windows-x64.zip` — SDL2 is built into the executable; requires the *Visual C++ Redistributable* 2015-2022 x64;
-   - Linux: `jill-of-the-jungle-X.Y.Z-linux-x64.tar.gz` — requires SDL2 (`sudo apt install libsdl2-2.0-0`, or your distribution's equivalent).
+   - Linux: `jill-of-the-jungle-X.Y.Z-linux-x64.tar.gz` — requires SDL2 (`sudo apt install libsdl2-2.0-0`, or your distribution's equivalent);
+   - handhelds (PortMaster, experimental): `jill-of-the-jungle-X.Y.Z-portmaster-aarch64.zip` — see [`tools/portmaster/port/README.md`](tools/portmaster/port/README.md).
 2. Copy the files from your own copy of the game into `data/`. File name case is ignored.
 3. Run `jill-recomp`. If several episodes are present, the original selection screen asks which one to play. It is read from `JJFILE0.EXE`; without that file, a plain menu replaces it.
 
-Checksums are in `SHA256SUMS`. The PortMaster package is not published until it has been tried on a console.
+Checksums are in `SHA256SUMS`.
 
 | Action | Keyboard | Gamepad |
 | --- | --- | --- |
@@ -65,7 +66,7 @@ At its first start, the game asks whether it may look for a new version each tim
 
 **Updates**, in the options of the main menu, changes your answer or looks for a new version at once. `--offline` prevents any access to the network.
 
-If the game cannot write in its own directory, it offers the web page of the new version instead. Linux needs `libcurl`, which most distributions have. Versions built from source and the PortMaster version do not update themselves.
+If the game cannot write in its own directory, it offers the web page of the new version instead. Linux needs `libcurl`, which most distributions have. Versions built from source do not update themselves. On a handheld, updates need Wi-Fi and the `libcurl` of the system, and the launcher `Jill of the Jungle.sh` is not replaced.
 
 ### Saved games
 
@@ -93,7 +94,7 @@ A single game logic serves all three episodes. What sets them apart (texts, menu
 | --- | --- |
 | Windows x64 | builds, 14 tests passed locally, launched with the real video and audio drivers |
 | Linux x64 | builds and passes the tests that need no game files in CI; never played |
-| PortMaster AArch64 | binaries built and inspected, reproducible ZIP package; **never tried on a console** |
+| PortMaster AArch64 | binaries built and inspected, reproducible ZIP package; starts on a console with muOS; **no full trial reported** |
 
 ## Building
 

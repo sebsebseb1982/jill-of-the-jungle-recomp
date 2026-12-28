@@ -153,6 +153,7 @@ void check_selection() {
     check(install_path("pkg/pictures/map001.json") == "pictures/map001.json", "path: another folder");
     check(!install_path("pkg/data/PUT_GAME_DATA_HERE.txt"), "path: data/ is never touched");
     check(!install_path("pkg/data/STATIC/x"), "path: no game data");
+    check(!install_path("pkg/conf/SETTINGS"), "path: conf/ is never touched");
     check(!install_path("pkg/../evil.txt") && !install_path("../x/y.txt") && !install_path("pkg/languages/../../x"), "path: no '..'");
     check(!install_path("/etc/passwd") && !install_path("C:/Windows/x.dll") && !install_path("pkg/C:/x") && !install_path("pkg\\..\\x"),
           "path: not absolute, no drive");
@@ -394,7 +395,33 @@ void check_install() {
         check((perms & fs::perms::owner_exec) != fs::perms::none, "tar.gz: executable bit");
 #endif
     }
-    // Without an archive for this system (PortMaster), or with a foreign one.
+    // A handheld: the package of PortMaster, whose other files are not for the folder of the game.
+    {
+        Scratch scratch;
+        write_text(scratch.dir / "jill-recomp.aarch64", "OLDEXE");
+        write_text(scratch.dir / "jill-data.aarch64", "OLDEDITOR");
+        write_text(scratch.dir / "conf/SETTINGS", "settings");
+        write_text(scratch.dir / "data/JILL1.SHA", "game data");
+        FakeRelease release(vec(kPortMasterZip));
+        ReleaseAsset& asset = release.info.assets[0];
+        asset.name = "jill-of-the-jungle-1.80.0-portmaster-aarch64.zip";
+        asset.url = std::string(kReleaseDownloadPrefix) + "v1.80.0/" + asset.name;
+        release.sums = digest_of(release.archive) + "  " + asset.name + "\n";
+        SelfUpdater updater(release.hooks, scratch.dir, "jill-recomp.aarch64", "-portmaster-aarch64.zip");
+        check(updater.can_install(release.info), "handheld: possible");
+        updater.start(release.info, true);
+        check(updater.status().phase == UpdatePhase::kDone, "handheld: done");
+        check(read_text(scratch.dir / "jill-recomp.aarch64") == "NEWEXE\n" &&
+                  read_text(scratch.dir / "jill-data.aarch64") == "NEWEDITOR\n" && read_text(scratch.dir / "SHA256SUMS") == "sums 2\n",
+              "handheld: new files");
+        check(read_text(scratch.dir / "conf/SETTINGS") == "settings" && read_text(scratch.dir / "data/JILL1.SHA") == "game data" &&
+                  !fs::exists(scratch.dir / "data/PUT_GAME_DATA_HERE.txt"),
+              "handheld: conf/ and data/ are not touched");
+        check(!fs::exists(scratch.dir / "Jill of the Jungle.sh") && !fs::exists(scratch.dir / "port.json") &&
+                  !fs::exists(scratch.dir / "README.md"),
+              "handheld: the files beside the folder are not installed");
+    }
+    // Without an archive for this system, or with a foreign one.
     {
         Scratch scratch;
         FakeRelease release(vec(kZip));

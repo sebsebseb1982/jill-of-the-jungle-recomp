@@ -18,9 +18,11 @@ namespace jill {
 //
 // A release holds one archive per system, "jill-of-the-jungle-X.Y.Z-windows-x64.zip" or
 // "...-linux-x64.tar.gz", with a folder of the same name inside, and SHA256SUMS (see ci.yml and
-// release.yml). In a thread of its own:
+// release.yml). That of the handhelds, "...-portmaster-aarch64.zip", has the layout of PortMaster:
+// the launcher is beside the folder, belongs elsewhere on the console and is not installed. In a
+// thread of its own:
 //   1. the archive is downloaded to <install>/.update/ and compared with its SHA-256;
-//   2. its files, except data/ which belongs to the player, are unpacked there;
+//   2. its files, except data/ and conf/ which belong to the player, are unpacked there;
 //   3. each one replaces the installed file, renamed "<name>.old": Windows can rename a running
 //      program, not overwrite it. Any failure puts everything back;
 //   4. the ".old" files are listed in <install>/.update-backup.txt, for clean_after_update to delete
@@ -30,8 +32,7 @@ namespace jill {
 
 inline constexpr const char* kChecksumsAsset = "SHA256SUMS";
 
-// The end of the name of the archive made for this system; null where there is none, as on the
-// handhelds, which PortMaster updates.
+// The end of the name of the archive made for this system; null where there is none.
 const char* platform_archive_suffix();
 ArchiveFormat archive_format_of(std::string_view archive_name);
 
@@ -43,7 +44,7 @@ bool is_trusted_download_url(std::string_view url);
 std::optional<std::string> checksum_of(std::string_view sums, std::string_view name);
 
 // Where a file of the archive goes, relative to the installation; nothing for what is not installed:
-// data/, hidden files and any path that could lead elsewhere.
+// data/, conf/, files beside the folder, hidden files and any path that could lead elsewhere.
 std::optional<std::string> install_path(std::string_view archive_path);
 
 bool install_dir_writable(const std::filesystem::path& install_dir);

@@ -42,9 +42,6 @@ else
     pm_message "Copy your own complete, supported Jill of the Jungle episode files to ports/jill-of-the-jungle/data. See log.txt."
     status=1
   else
-    # Only the exit hotkey of the system (M + Start on muOS): the game reads the
-    # controller itself. Never add -c: gptokeyb would then also type keys.
-    $GPTOKEYB "jill-recomp.aarch64" &
     # Its status means nothing: on muOS it is often 1 although all is well.
     pm_platform_helper "$GAMEDIR/jill-recomp.aarch64"
     "$GAMEDIR/jill-recomp.aarch64" --data "$GAMEDIR/data" --saves "$CONFDIR" --fullscreen

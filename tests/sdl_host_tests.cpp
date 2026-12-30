@@ -29,6 +29,13 @@ void press(SDL_Scancode code, const char* text = "", bool repeated = false) {
     }
 }
 
+void button(SDL_GameControllerButton which, bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+    event.cbutton.button = static_cast<Uint8>(which);
+    CHECK(SDL_PushEvent(&event) == 1);
+}
+
 std::vector<int> typed(SdlHost& host) {
     std::vector<int> keys;
     while (host.key_pressed()) {
@@ -84,6 +91,27 @@ void test_chosen_keys(SdlHost& host) {
     host.use_player_keys(true);
     CHECK(typed(host) == std::vector<int>{'s'});
     host.held_keys();
+}
+
+// M + Start on a handheld: both held, whatever the screen.
+void test_exit_hotkey(SdlHost& host) {
+    button(SDL_CONTROLLER_BUTTON_GUIDE, true);
+    button(SDL_CONTROLLER_BUTTON_GUIDE, false);
+    button(SDL_CONTROLLER_BUTTON_START, true);
+    button(SDL_CONTROLLER_BUTTON_START, false);
+    typed(host); // Start alone does not leave.
+    button(SDL_CONTROLLER_BUTTON_GUIDE, true);
+    button(SDL_CONTROLLER_BUTTON_START, true);
+    bool left = false;
+    try {
+        typed(host);
+    } catch (const QuitRequested&) {
+        left = true;
+    }
+    CHECK(left);
+    button(SDL_CONTROLLER_BUTTON_GUIDE, false);
+    button(SDL_CONTROLLER_BUTTON_START, false);
+    typed(host);
 }
 
 void test_conflicts(SdlHost& host) {
@@ -184,6 +212,7 @@ int main(int, char**) {
         CHECK(!host.smooth_pixels());
         CHECK(host.key_name(Action::kRight).empty());
         CHECK(host.key_name(Action::kJump).empty());
+        test_exit_hotkey(host);
     }
     std::ofstream(settings) << "music_volume=900\nsound_volume=loud\n"; // written by hand, badly
     CHECK(SdlHost(options).audio() == AudioSettings{});

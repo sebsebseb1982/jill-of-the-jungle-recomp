@@ -1,6 +1,7 @@
 #include "platform/sdl_host.h"
 
 #include "core/binary_reader.h"
+#include "platform/exit_hotkey.h"
 
 #include <algorithm>
 #include <charconv>
@@ -139,6 +140,7 @@ SdlHost::Library::Library() {
             std::cerr << "Warning: " << SDL_GetError() << '\n';
         }
     }
+    watch_exit_hotkey();
 }
 
 SdlHost::SdlHost(const HostOptions& options) : options_(options), fullscreen_(options.fullscreen), mixer_(std::make_unique<Mixer>(kAudioRate)) {

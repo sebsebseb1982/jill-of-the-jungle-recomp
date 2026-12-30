@@ -166,6 +166,10 @@ class PackageTests(unittest.TestCase):
             self.assertIn(f"$GAMEDIR/{name}", launcher)
         self.assertIn(f'GAMEDIR="/$directory/ports/{common.PORT_DIRECTORY}"', launcher)
         self.assertIn('--saves "$CONFDIR"', launcher)
+        # The exit hotkey of the console, started before the game. With -c, gptokeyb would type keys too.
+        hotkey = '$GPTOKEYB "jill-recomp.aarch64" &\n'
+        self.assertIn(hotkey, launcher)
+        self.assertLess(launcher.index(hotkey), launcher.index('"$GAMEDIR/jill-recomp.aarch64" --data'))
 
     def test_artwork(self) -> None:
         for name in common.ARTWORK_SIZES:

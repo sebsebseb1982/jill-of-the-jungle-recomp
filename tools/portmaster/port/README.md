@@ -35,6 +35,7 @@ The DOS programs are read as data and are never executed.
 | Start | Game menu: save, restore, options, help, quit |
 | Select | Quit, leave a menu |
 | Stick click (L3 / R3) | Options |
+| M + Start, or Select + Start | Leave the game |
 
 In the main menu, Start opens the options: music, sounds, their volumes, mute,
 speed, widescreen, smooth pixels and keyboard controls. On a volume, left and
